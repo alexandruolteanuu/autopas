@@ -11,9 +11,10 @@ direct pe `main`, cap-coadă, cu un singur push, și verificarea completă la fi
 | 1 | Migrarea 61 (`supabase/nir.sql`) + seed nomenclator + teste | **GATA — rulată pe producție la 11.12.2026** |
 | 2 | Paginile NIR în admin (fără SAGA) | **GATA** (pe `main`) |
 | 3 | Tipărirea | **GATA** (pe `main`) |
-| 4–5 | Maparea NIR → SAGA, previzualizarea XML, cardul „Saga — NIR”, coada, reîncercările, idempotența — **o singură migrare, 62** (în plan erau 62 + 63) | **GATA în cod** (pe `main`); **migrarea 62 scrisă, NErulată** |
+| 4–5 | Maparea NIR → SAGA, previzualizarea XML, cardul „Saga — NIR”, coada, reîncercările, idempotența — **o singură migrare, 62** (în plan erau 62 + 63) | **GATA în cod** (pe `main`); **migrarea 62 rulată** (confirmat 11 dec. 2026) |
 | — | Proba reală cu contabila (`importAutomat=false`) | după răspunsurile ei (întrebările de mai jos) |
 | 6 | Documentația de folosire | **GATA** (secțiunile de mai jos) |
+| — | Nomenclatorul la lista finală de 44 de articole — **migrarea 63** | **scrisă, NErulată** (ramura `nir-saga`) |
 
 # Planul
 
@@ -293,7 +294,7 @@ Pasul 1 nu schimbă nimic vizibil în site sau în admin (doar tabele noi). Pagi
 
 ## Pașii 3–6 — tipărirea, SAGA, jurnalul (11 decembrie 2026, direct pe `main`)
 
-**Migrarea 62 (`supabase/nir-saga.sql`) — scrisă, NErulată.** Una singură (în plan erau 62 + 63). Nu rescrie nicio
+**Migrarea 62 (`supabase/nir-saga.sql`) — rulată** (confirmat la 11 dec. 2026: `nir_incercari` există). Una singură (în plan erau 62 + 63). Nu rescrie nicio
 funcție existentă: adaugă coloana `saga_trimiteri.nir_ids` (jurnalul comun SAGA), tabela `nir_incercari` (fiecare
 încercare, scrisă ÎNAINTE de apel), triggerul `nir_coada` (la validare, dacă „Saga — NIR” e Activă, NIR-ul intră în
 coadă), `nir_porneste_trimiterea` (butonul, doar admin), `nir_saga_ia` (lacătul, doar serverul), `nir_trezire` +
@@ -319,6 +320,33 @@ iar ceasul facturilor nu e atins.
 - `/admin/nir/jurnal` — NIR-urile cu eroare („Retrimite”) și din coadă + ultimele 100 de încercări.
 - Nomenclator: **„Verifică”** pe rând și **„Verifică toate în SAGA”** (GetArticol, doar citire, 3 s între apeluri;
   rezultatul se notează în `verificat_la` / `verificat_raspuns`).
+
+## Nomenclatorul la 44 de articole — migrarea 63 (11 decembrie 2026, ramura `nir-saga`)
+
+Lista finală de la proprietar: cele 31 din migrarea 61 + **13 noi** — ARMATURA BARA 1457070034, BAIE ULEI 1457070115,
+CARENAJE ROTI CR0921, CHIULOASA 1457070087, CONTACT 1457070323, FURTUNE AUTO 1457070368, FUZETA AUTO 1457070324,
+JUG MOTOR 1457070112, PLANSA BORD 1457070064, PUNTE SPATE 1457070343, RACITOR GAZE 1457070168, RADIATOARE 1457070116,
+VOLANTA 1457070135 (VOLANTA nu era marcată „nou” în cerere, dar nu era nici în cele 31). Toate BUC, active.
+`docs/nir-samples/nomenclator_categorii_saga.csv` are acum aceleași 44 de rânduri.
+
+**Migrarea 63 (`supabase/nir-nomenclator-44.sql`) — scrisă, NErulată.** Migrarea 61 rulase deja, deci seed-ul ei
+NU s-a schimbat (re-rularea ar lăsa tot 31); cele noi intră cu `INSERT … ON CONFLICT (cod_saga) DO NOTHING`.
+Se oprește fără să schimbe nimic dacă un cod din listă e folosit de alt articol sau o denumire are alt cod — în
+`saga_nomenclator` SAU în `saga_articole` (facturi). Pune toate cele 44 active, BUC, `ordine` = ordinea alfabetică
+(10…440); unique pe `cod_saga` există din 61 (se adaugă doar dacă lipsește). Nu atinge funcții, triggere sau linii NIR.
+- Pre-verificare (doar citire): `scripts/pre-verifica-nir-nomenclator-44.sql` — un tabel cu fiecare articol în
+  nomenclator și la facturi: ok / lipsă / inactiv / **COD DIFERIT** / **DENUMIRE DIFERITĂ** (problemele sus).
+  Așteptat: în „nomenclator NIR” 31 ok + 13 lipsă; nicio linie cu MAJUSCULE.
+- Rezultatul migrării: `44 | 44 | 0` (categorii total | active | coduri duplicate).
+- Verificare (tranzacție anulată): `scripts/verifica-nir-nomenclator-44.sql` → „REZULTAT OK: 44 categorii total |
+  44 active | 0 coduri duplicate…” (în căsuța roșie, intenționat).
+- Anulare: `scripts/anuleaza-nir-nomenclator-44.sql` (șterge cele 13; refuză dacă vreunul e deja pe un NIR).
+- Testat în Docker (Postgres 17, imitația Supabase, migrările 47–50, 52, 61): 31 → 44, re-rulare fără dubluri,
+  verificarea OK, `verifica-nir.sql` tot OK după 63, ambele conflicte opresc migrarea, anularea → 31, re-rularea → 44.
+
+**Formularul NIR:** piesele apar în ordine alfabetică (sortare în pagină, `localeCompare` ro — valabilă și pentru
+articolele adăugate ulterior din nomenclator), cu căutarea existentă (denumire sau cod). Lista e pe ecran întreagă,
+nu un dropdown (așa e formularul simplificat).
 
 ## Cum se folosește
 
