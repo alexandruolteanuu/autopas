@@ -5,6 +5,7 @@
 -- (din admin se poate doar anula, iar unul anulat rămâne în listă). Aici paznicul se oprește DOAR
 -- pentru această ștergere și se repornește imediat, în aceeași tranzacție.
 --
+-- Întâi pleacă încercările lui de trimitere în SAGA (`nir_incercari`, migrarea 62), care îl țin legat.
 -- Siguranțe: se oprește fără să schimbe nimic dacă nu găsește EXACT un NIR 5005 cu furnizorul
 -- „Test Nir”. Liniile pleacă în cascadă; în `nir_istoric` rămâne un rând „stergere” (auditul).
 -- Numărul următor: dacă el e 5006 și 5005 era ultimul NIR, contorul revine la 5005, ca primul NIR
@@ -30,7 +31,14 @@ begin
     raise exception 'OPRIT: NIR-ul 5005 are furnizorul „%”, nu „Test Nir”. Nimic schimbat.', v_furn;
   end if;
   raise notice 'NIR 5005: id %, stare %. Îl șterg.', v_id, v_st;
+  if v_st = 'trimis_saga' then
+    raise notice 'ATENȚIE: NIR-ul 5005 a ajuns în SAGA — acolo se șterge separat (contabila).';
+  end if;
 end $$;
+
+-- Încercările de trimitere în SAGA ale acestui NIR (migrarea 62) țin NIR-ul legat: pleacă întâi.
+delete from public.nir_incercari
+ where nir_id = (select id from public.nir where numar = 5005 and btrim(lower(furnizor_nume)) = 'test nir');
 
 alter table public.nir disable trigger nir_pazeste;
 delete from public.nir where numar = 5005 and btrim(lower(furnizor_nume)) = 'test nir';

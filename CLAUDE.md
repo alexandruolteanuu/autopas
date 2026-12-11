@@ -90,9 +90,9 @@ Rulare manuală în Supabase, o singură dată fiecare, în ordine:
 60. `saga-emitere-un-buton.sql` -> 61. `nir.sql` -> 62. `nir-saga.sql`
 
 - Idempotente (se pot re-rula oricând): 6, 7, 9–62. NU sunt idempotente: 1–5, 8.
-- **Aplicate pe producție: 1–45, 47–58, 60 și 61.** **46 e scrisă, NErulată** (AWB de retur; așteaptă
-  contul ocazional FAN). **59 e scrisă, NErulată** (ceasul pg_cron al cozii OLX). **62 e scrisă, NErulată**
-  (NIR → SAGA: coada, încercările, ceasul `saga-coada-nir`).
+- **Aplicate pe producție: 1–45, 47–58, 60, 61 și 62** (62 confirmată pe 11 dec. 2026: `nir_incercari` există).
+  **46 e scrisă, NErulată** (AWB de retur; așteaptă contul ocazional FAN). **59 e scrisă, NErulată** (ceasul
+  pg_cron al cozii OLX).
 - Detaliile fiecăreia: **`docs/migrari.md`**.
 
 Reguli pentru migrări noi:
