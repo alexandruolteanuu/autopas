@@ -7,7 +7,7 @@ Se lucrează pe ramura `nir-saga`, **un pas o dată** (după fiecare pas: oprire
 
 | Pas | Ce | Stare |
 |---|---|---|
-| 1 | Migrarea 61 (`supabase/nir.sql`) + seed nomenclator + teste | **GATA în cod, NErulată pe producție** |
+| 1 | Migrarea 61 (`supabase/nir.sql`) + seed nomenclator + teste | **GATA — rulată pe producție la 11.12.2026** |
 | 2 | Paginile NIR în admin (fără SAGA) | de făcut |
 | 3 | Pagina de tipărire | de făcut |
 | 4 | Maparea NIR → SAGA, previzualizarea XML, cardul „Saga — NIR”, migrarea 62 | de făcut (cere răspunsurile contabilei) |
@@ -253,5 +253,9 @@ simultan → un singur număr, garda anulării, anularea + re-rularea. Pre-verif
 1. `scripts/pre-verifica-nir.sql` → trebuie 6 × true;
 2. `supabase/nir.sql` → la final: `31 | 6K08 | 1457070118 | true | true`;
 3. `scripts/verifica-nir.sql` → căsuța roșie „REZULTAT OK: toate cele 32 verificări…” (31 dacă nu există niciun cont contabil).
+
+**Rulat de proprietar pe producție la 11 decembrie 2026**: pre-verificarea 6 × true, verificarea finală
+`31 | 6K08 | 1457070118 | true | true`, `verifica-nir.sql` „REZULTAT OK: toate cele 31 verificări” (31, nu 32: nu există
+niciun profil cu rolul contabil, deci proba contabilului s-a sărit). Numărul de probă 1000000 = nu exista niciun NIR.
 
 Pasul 1 nu schimbă nimic vizibil în site sau în admin (doar tabele noi). Paginile vin la pasul 2.
