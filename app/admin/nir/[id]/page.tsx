@@ -1,24 +1,31 @@
 "use client";
 // ============================================================
-// NIR — crearea, editarea (cât e ciornă), validarea și anularea unui NIR (docs/nir-saga.md, pasul 2).
+// NIR — crearea, editarea (cât e ciornă), validarea și anularea unui NIR (docs/nir-saga.md).
 //
-// Browserul trimite doar ce a scris adminul (cantități, prețuri, texte). Valoarea fiecărei linii
-// și totalul le recalculează baza (`nir_salveaza`), iar numărul îl dă baza la validare
-// (`nir_valideaza`). Calculele de aici (lib/nir-calcul.mjs) sunt doar ca cifrele să se vadă pe loc.
-// După validare pagina devine doar de citit: baza refuză oricum orice modificare.
+// Formularul e un flux scurt, în 4 pași: 1. de la cine · 2. mașina · 3. piesele · 4. semnăturile.
+//   · Piesele: toate articolele active din nomenclator sunt deja pe ecran — adminul doar pune cantitatea
+//     (+ / −). Rândurile fără cantitate nu se salvează.
+//   · Prețul: implicit se ÎMPARTE AUTOMAT prețul mașinii pe bucăți; un preț scris de mână trece pe
+//     „prețuri de mână” (cu butonul „Potrivește totalul la prețul mașinii”).
+//   · Ce se repetă se completează singur: comisia și „primit în gestiune” (din ultimul NIR), gestiunea
+//     (din Integrări → Saga — NIR), data documentului (= data NIR-ului).
+//   · Câmpurile rare (date, tipul documentului, gestiune, auto nr., delegat) stau sub „Alte date”.
+//
+// Browserul trimite doar ce a scris adminul. Valoarea fiecărei linii și totalul le recalculează baza
+// (`nir_salveaza`), numărul îl dă baza la validare (`nir_valideaza`). Calculele de aici (lib/nir-calcul.mjs)
+// sunt doar ca cifrele să se vadă pe loc. După validare pagina devine doar de citit.
 // ============================================================
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
 import { sbBrowser, citesteTot } from "@/lib/supabase";
-import { valoareBani, totalBani, diferentaCantitate, repartizeaza, cantitate, pret, citesteZecimal, TIPURI_DOCUMENT }
-  from "@/lib/nir-calcul.mjs";
+import { valoareBani, totalBani, repartizeaza, cantitate, pret, citesteZecimal, TIPURI_DOCUMENT } from "@/lib/nir-calcul.mjs";
 import { EtichetaStareNir, leiBani, type StareNir } from "@/components/admin/NirStare";
 import { PanouSagaNir, tiparesteNir, descarcaXmlNir, type NirComplet } from "@/components/admin/NirSaga";
 
 type Articol = { id: number; denumire: string; cod_saga: string; um: string; activ: boolean; ordine: number };
 type Vehicul = { id: number; nume: string; cost_achizitie: number | null };
-type Linie = { cheie: string; nomenclator_id: number; denumire: string; cod_saga: string; um: string;
+type Linie = { nomenclator_id: number; denumire: string; cod_saga: string; um: string;
   cant_document: string; cant_receptionata: string; pret: string; observatii: string };
 type Antet = { data: string; furnizor_nume: string; furnizor_cod: string; furnizor_adresa: string;
   doc_tip: string; doc_numar: string; doc_data: string; auto_nr: string; delegat: string;
@@ -30,13 +37,16 @@ type Istoric = { id: number; actiune: string; de_email: string | null; la: strin
 
 const aziRo = () => new Date().toLocaleDateString("sv-SE", { timeZone: "Europe/Bucharest" });   // AAAA-LL-ZZ
 const ANTET_GOL: Antet = { data: aziRo(), furnizor_nume: "", furnizor_cod: "", furnizor_adresa: "", doc_tip: "contract",
-  doc_numar: "", doc_data: "", auto_nr: "", delegat: "", vehicul_id: "", vehicul_descriere: "", vin: "",
+  doc_numar: "", doc_data: aziRo(), auto_nr: "", delegat: "", vehicul_id: "", vehicul_descriere: "", vin: "",
   nr_inmatriculare: "", pret_achizitie: "", comisie: ["", "", ""], primit_gestiune_nume: "", gestiune: "", observatii: "" };
 const txt = (v: unknown) => (v === null || v === undefined ? "" : String(v));
 // Numerele venite din bază („10.5000”) se arată fără zerourile de la coadă.
 const nr = (v: unknown) => (v === null || v === undefined ? "" : String(v).replace(/(\.\d*?)0+$/, "$1").replace(/\.$/, ""));
-let contorCheie = 0;
-const cheieNoua = () => `l${++contorCheie}`;
+const dataRo = (v: string) => (v ? v.split("-").reverse().join(".") : "");
+const linieDin = (a: Articol): Linie => ({ nomenclator_id: a.id, denumire: a.denumire, cod_saga: a.cod_saga, um: a.um,
+  cant_document: "", cant_receptionata: "", pret: "", observatii: "" });
+const pusa = (l: Linie) => l.cant_receptionata.trim() !== "";
+const TIPURI = TIPURI_DOCUMENT as [string, string][];
 
 export default function PaginaNir() {
   const { id } = useParams<{ id: string }>();
@@ -46,12 +56,13 @@ export default function PaginaNir() {
   const [linii, setLinii] = useState<Linie[]>([]);
   const [stare, setStare] = useState<Stare | null>(null);
   const [istoric, setIstoric] = useState<Istoric[]>([]);
-  const [nomenclator, setNomenclator] = useState<Articol[]>([]);
   const [vehicule, setVehicule] = useState<Vehicul[]>([]);
-  const [incarcat, setIncarcat] = useState(nou);
+  const [incarcat, setIncarcat] = useState(false);
   const [lucreaza, setLucreaza] = useState(false);
   const [msg, setMsg] = useState<{ tip: "ok" | "eroare"; text: string } | null>(null);
-  const [cautArticol, setCautArticol] = useState("");
+  const [cauta, setCauta] = useState("");
+  const [doarPuse, setDoarPuse] = useState(false);
+  const [pretAuto, setPretAuto] = useState(nou);        // împărțirea automată a prețului mașinii
   const [modificat, setModificat] = useState(false);
   const [brut, setBrut] = useState<NirComplet | null>(null);     // rândul din bază, pentru tipar / XML / SAGA
   const sus = useRef<HTMLDivElement>(null);
@@ -67,8 +78,24 @@ export default function PaginaNir() {
       citesteTot<Vehicul>(() => sb.from("vehicles").select("id,nume,cost_achizitie", { count: "exact" })
         .order("id", { ascending: false }), { eticheta: "mașinile" }).catch(() => [] as Vehicul[]),
     ]);
-    setNomenclator(nom); setVehicule(veh);
-    if (nou) return;
+    setVehicule(veh);
+    const active = nom.filter((a) => a.activ);
+
+    if (nou) {
+      // Ce se repetă: comisia și „primit în gestiune” din ultimul NIR, gestiunea din setările NIR.
+      const [{ data: ultim }, { data: s }] = await Promise.all([
+        sb.from("nir").select("comisie,primit_gestiune_nume,gestiune").order("id", { ascending: false }).limit(1).maybeSingle(),
+        sb.from("settings").select("valoare").eq("cheie", "integrari").maybeSingle(),
+      ]);
+      const u = (ultim ?? {}) as { comisie?: string[]; primit_gestiune_nume?: string; gestiune?: string };
+      const comisie = [...(u.comisie ?? [])];
+      while (comisie.length < 3) comisie.push("");
+      setAntet({ ...ANTET_GOL, comisie, primit_gestiune_nume: txt(u.primit_gestiune_nume),
+        gestiune: txt((s as any)?.valoare?.nir?.gestiune) || txt(u.gestiune) });
+      setLinii(active.map(linieDin));
+      setIncarcat(true);
+      return;
+    }
 
     const { data: n, error } = await sb.from("nir").select("*").eq("id", Number(id)).maybeSingle();
     if (error || !n) { setMsg({ tip: "eroare", text: error?.message ?? "NIR-ul nu există sau nu aveți drept să-l vedeți." }); setIncarcat(true); return; }
@@ -82,9 +109,12 @@ export default function PaginaNir() {
       auto_nr: txt(n.auto_nr), delegat: txt(n.delegat), vehicul_id: txt(n.vehicul_id), vehicul_descriere: txt(n.vehicul_descriere),
       vin: txt(n.vin), nr_inmatriculare: txt(n.nr_inmatriculare), pret_achizitie: nr(n.pret_achizitie), comisie,
       primit_gestiune_nume: txt(n.primit_gestiune_nume), gestiune: txt(n.gestiune), observatii: txt(n.observatii) });
-    setLinii(((l ?? []) as any[]).map((x) => ({ cheie: cheieNoua(), nomenclator_id: x.nomenclator_id, denumire: x.denumire,
+    // Liniile salvate, apoi (la o ciornă) restul articolelor active, goale — ca lista să fie completă.
+    const salvate = ((l ?? []) as any[]).map((x): Linie => ({ nomenclator_id: x.nomenclator_id, denumire: x.denumire,
       cod_saga: x.cod_saga, um: x.um, cant_document: nr(x.cant_document), cant_receptionata: nr(x.cant_receptionata),
-      pret: nr(x.pret), observatii: txt(x.observatii) })));
+      pret: nr(x.pret), observatii: txt(x.observatii) }));
+    const deja = new Set(salvate.map((x) => x.nomenclator_id));
+    setLinii(n.status === "draft" ? [...salvate, ...active.filter((a) => !deja.has(a.id)).map(linieDin)] : salvate);
     setStare({ status: n.status, numar: n.numar, total: Number(n.total), motiv_anulare: n.motiv_anulare,
       saga_eroare: n.saga_eroare, validat_la: n.validat_la, anulat_la: n.anulat_la });
     setIstoric((h ?? []) as Istoric[]);
@@ -110,65 +140,80 @@ export default function PaginaNir() {
     return () => window.removeEventListener("beforeunload", h);
   }, [modificat]);
 
+  // ---------- calculele ----------
+  const pretMasina = citesteZecimal(antet.pret_achizitie, 2);
+  const pretMasinaBani = typeof pretMasina === "bigint" ? Number(pretMasina) : null;
+  const puse = useMemo(() => linii.filter(pusa), [linii]);
+  // Prețurile automate (pe bucăți), când se poate: preț de mașină valid și cantități valide pe toate rândurile puse.
+  const automat = useMemo(() => {
+    if (!pretAuto || pretMasinaBani === null || puse.length === 0) return null;
+    const r = repartizeaza(puse, pretMasinaBani, "cantitati");
+    return r.ok ? new Map(puse.map((l, i) => [l.nomenclator_id, r.preturi[i]])) : null;
+  }, [pretAuto, pretMasinaBani, puse]);
+  const pretDe = useCallback((l: Linie) => (pretAuto ? automat?.get(l.nomenclator_id) ?? "" : l.pret), [pretAuto, automat]);
+  const efective = useMemo(() => puse.map((l) => ({ ...l, pret: pretDe(l) })), [puse, pretDe]);
+  const total = totalBani(efective);
+  const bucati = puse.reduce((s, l) => s + (Number(l.cant_receptionata.replace(",", ".")) || 0), 0);
+  const diferentaFataDeMasina = pretMasinaBani !== null && puse.length > 0 ? total - pretMasinaBani : 0;
+
+  const greseli = useMemo(() => {
+    const g: string[] = [];
+    if (!antet.furnizor_nume.trim()) g.push("Scrieți numele furnizorului (pasul 1).");
+    if (antet.pret_achizitie && pretMasinaBani === null) g.push("Prețul mașinii nu e un număr valid (cel mult 2 zecimale).");
+    efective.forEach((l) => {
+      const c = cantitate(l.cant_receptionata), p = pret(l.pret);
+      if (Number.isNaN(c as number)) g.push(`${l.denumire}: cantitatea nu e un număr (cel mult 3 zecimale).`);
+      else if (c === BigInt(0)) g.push(`${l.denumire}: cantitatea trebuie să fie mai mare decât 0.`);
+      if (Number.isNaN(p as number)) g.push(`${l.denumire}: prețul nu e un număr (cel mult 4 zecimale).`);
+      else if (l.pret.trim() === "") g.push(pretAuto
+        ? "Scrieți prețul de cumpărare al mașinii (pasul 2) ca să se împartă pe piese, sau alegeți „Prețuri de mână”."
+        : `${l.denumire}: lipsește prețul.`);
+    });
+    return Array.from(new Set(g));
+  }, [antet.furnizor_nume, antet.pret_achizitie, pretMasinaBani, efective, pretAuto]);
+
   // ---------- modificările din formular ----------
-  const pune = (k: keyof Antet, v: string) => { setAntet((a) => ({ ...a, [k]: v })); setModificat(true); };
-  const puneLinie = (cheie: string, k: keyof Linie, v: string) => {
-    setLinii((ls) => ls.map((l) => (l.cheie === cheie ? { ...l, [k]: v } : l))); setModificat(true);
-  };
-  const adaugaArticol = (a: Articol) => {
-    setLinii((ls) => [...ls, { cheie: cheieNoua(), nomenclator_id: a.id, denumire: a.denumire, cod_saga: a.cod_saga, um: a.um,
-      cant_document: "", cant_receptionata: "", pret: "", observatii: "" }]);
-    setCautArticol(""); setModificat(true);
-  };
-  // „Setul standard de dezmembrare” = toate articolele active care nu sunt deja pe NIR, cu cantitatea goală.
-  // Liniile rămase fără cantitate nu se salvează (se scot la salvare, cu mesaj).
-  const adaugaSetStandard = () => {
-    const deja = new Set(linii.map((l) => l.nomenclator_id));
-    const noi = nomenclator.filter((a) => a.activ && !deja.has(a.id));
-    setLinii((ls) => [...ls, ...noi.map((a) => ({ cheie: cheieNoua(), nomenclator_id: a.id, denumire: a.denumire,
-      cod_saga: a.cod_saga, um: a.um, cant_document: "", cant_receptionata: "", pret: "", observatii: "" }))]);
+  const pune = (k: keyof Antet, v: string) => {
+    // Data documentului ține pasul cu data NIR-ului, cât timp adminul n-a schimbat-o separat.
+    setAntet((a) => ({ ...a, [k]: v, ...(k === "data" && (a.doc_data === "" || a.doc_data === a.data) ? { doc_data: v } : {}) }));
     setModificat(true);
   };
-  const scoateLinie = (cheie: string) => { setLinii((ls) => ls.filter((l) => l.cheie !== cheie)); setModificat(true); };
+  const puneLinie = (nid: number, k: keyof Linie, v: string) => {
+    setLinii((ls) => ls.map((l) => (l.nomenclator_id === nid ? { ...l, [k]: v } : l))); setModificat(true);
+  };
+  const schimbaCant = (l: Linie, pas: number) => {
+    const c = Number(l.cant_receptionata.replace(",", ".")) || 0;
+    const n = Math.max(0, Math.round((c + pas) * 1000) / 1000);
+    puneLinie(l.nomenclator_id, "cant_receptionata", n === 0 ? "" : String(n));
+  };
+  // Trecerea pe „prețuri de mână”: prețurile calculate până atunci rămân scrise pe rânduri.
+  const treciLaMana = () => {
+    if (!pretAuto) return;
+    setLinii((ls) => ls.map((x) => (pusa(x) ? { ...x, pret: automat?.get(x.nomenclator_id) ?? x.pret } : x)));
+    setPretAuto(false); setModificat(true);
+  };
+  const scriePret = (l: Linie, v: string) => {
+    if (pretAuto) {
+      setLinii((ls) => ls.map((x) => (x.nomenclator_id === l.nomenclator_id ? { ...x, pret: v }
+        : pusa(x) ? { ...x, pret: automat?.get(x.nomenclator_id) ?? x.pret } : x)));
+      setPretAuto(false); setModificat(true);
+    } else puneLinie(l.nomenclator_id, "pret", v);
+  };
   const alegeVehicul = (vid: string) => {
     const v = vehicule.find((x) => String(x.id) === vid);
     setAntet((a) => ({ ...a, vehicul_id: vid, vehicul_descriere: v ? v.nume : a.vehicul_descriere,
-      pret_achizitie: a.pret_achizitie || (v?.cost_achizitie != null ? nr(v.cost_achizitie) : "") }));
+      pret_achizitie: v?.cost_achizitie != null ? nr(v.cost_achizitie) : a.pret_achizitie }));
     setModificat(true);
   };
-
-  // ---------- calculele afișate ----------
-  const liniiCompletate = linii.filter((l) => l.cant_receptionata.trim() !== "");
-  const total = totalBani(liniiCompletate);
-  const pretMasina = citesteZecimal(antet.pret_achizitie, 2);
-  const pretMasinaBani = typeof pretMasina === "bigint" ? Number(pretMasina) : null;
-  const diferentaFataDeMasina = pretMasinaBani !== null && liniiCompletate.length > 0 ? total - pretMasinaBani : 0;
-  const greseli = useMemo(() => {
-    const g: string[] = [];
-    if (antet.pret_achizitie && pretMasinaBani === null) g.push("Prețul de achiziție nu e un număr valid (cel mult 2 zecimale).");
-    linii.forEach((l, i) => {
-      const c = cantitate(l.cant_receptionata), p = pret(l.pret), d = cantitate(l.cant_document);
-      if (Number.isNaN(c as number)) g.push(`Linia ${i + 1} (${l.denumire}): cantitatea recepționată nu e un număr (cel mult 3 zecimale).`);
-      if (Number.isNaN(d as number)) g.push(`Linia ${i + 1} (${l.denumire}): cantitatea din document nu e un număr.`);
-      if (Number.isNaN(p as number)) g.push(`Linia ${i + 1} (${l.denumire}): prețul nu e un număr (cel mult 4 zecimale).`);
-      if (c === BigInt(0)) g.push(`Linia ${i + 1} (${l.denumire}): cantitatea recepționată trebuie să fie mai mare decât 0 (sau lăsată goală, ca linia să fie scoasă).`);
-      if (typeof c === "bigint" && c > BigInt(0) && l.pret.trim() === "") g.push(`Linia ${i + 1} (${l.denumire}): lipsește prețul.`);
-    });
-    return g;
-  }, [linii, antet.pret_achizitie, pretMasinaBani]);
-
-  function repartizeazaPret(mod: "cantitati" | "valori") {
+  function potrivesteLaMasina() {
     setMsg(null);
-    if (pretMasinaBani === null) { setMsg({ tip: "eroare", text: "Scrieți întâi prețul de achiziție al mașinii." }); return; }
-    if (liniiCompletate.length === 0) { setMsg({ tip: "eroare", text: "Completați întâi cantitățile pe liniile recepționate." }); return; }
-    const r = repartizeaza(liniiCompletate, pretMasinaBani, mod);
+    if (pretMasinaBani === null) { setMsg({ tip: "eroare", text: "Scrieți întâi prețul mașinii (pasul 2)." }); return; }
+    const r = repartizeaza(puse, pretMasinaBani, "valori");
     if (!r.ok) { setMsg({ tip: "eroare", text: r.eroare }); return; }
-    const preturi = new Map(liniiCompletate.map((l, i) => [l.cheie, r.preturi[i]]));
-    setLinii((ls) => ls.map((l) => (preturi.has(l.cheie) ? { ...l, pret: preturi.get(l.cheie)! } : l)));
+    const m = new Map(puse.map((l, i) => [l.nomenclator_id, r.preturi[i]]));
+    setLinii((ls) => ls.map((l) => (m.has(l.nomenclator_id) ? { ...l, pret: m.get(l.nomenclator_id)! } : l)));
     setModificat(true);
-    setMsg({ tip: "ok", text: r.totalNou === pretMasinaBani
-      ? "Prețul mașinii a fost împărțit pe linii. Verificați prețurile, apoi salvați."
-      : `Prețul a fost împărțit; din cauza rotunjirii la bani pe liniile cu mai multe bucăți, totalul iese ${leiBani(r.totalNou / 100)}. Ajustați un preț dacă trebuie.` });
+    setMsg({ tip: "ok", text: "Prețurile au fost scalate ca totalul să dea prețul mașinii." });
   }
 
   // ---------- salvarea, validarea, anularea ----------
@@ -177,10 +222,9 @@ export default function PaginaNir() {
     const sb = sbBrowser(); if (!sb) return null;
     setMsg(null);
     if (greseli.length) { setMsg({ tip: "eroare", text: greseli[0] }); return null; }
-    const goale = linii.length - liniiCompletate.length;
     const p = { ...(nou ? {} : { id: Number(id) }), ...antet,
       comisie: antet.comisie.map((c) => c.trim()).filter(Boolean),
-      linii: liniiCompletate.map((l) => ({ nomenclator_id: l.nomenclator_id, cant_document: l.cant_document,
+      linii: efective.map((l) => ({ nomenclator_id: l.nomenclator_id, cant_document: l.cant_document,
         cant_receptionata: l.cant_receptionata, pret: l.pret, observatii: l.observatii })) };
     setLucreaza(true);
     const { data, error } = await sb.rpc("nir_salveaza", { p });
@@ -188,15 +232,17 @@ export default function PaginaNir() {
     if (error) { setMsg({ tip: "eroare", text: `Nu s-a salvat: ${error.message}` }); return null; }
     const nid = Number((data as any).id);
     setModificat(false);
-    setMsg({ tip: "ok", text: `Ciorna e salvată.${goale ? ` ${goale} linii fără cantitate au fost scoase.` : ""}` });
+    setMsg({ tip: "ok", text: "Ciorna e salvată." });
     if (nou) { if (navigheaza) router.replace(`/admin/nir/${nid}`); }
-    else await incarca();
+    else { setPretAuto(false); await incarca(); }
     return nid;
   }
 
   async function valideaza() {
     const sb = sbBrowser(); if (!sb) return;
-    if (!confirm("Validați NIR-ul? Primește numărul următor și NU se mai poate modifica (doar anula, cu motiv).")) return;
+    if (greseli.length) { setMsg({ tip: "eroare", text: greseli[0] }); return; }
+    if (puse.length === 0) { setMsg({ tip: "eroare", text: "Puneți cantitatea pe cel puțin o piesă (pasul 3)." }); return; }
+    if (!confirm(`Validați NIR-ul (${puse.length} articole, ${leiBani(total / 100)})?\n\nPrimește numărul următor și NU se mai poate modifica (doar anula, cu motiv).`)) return;
     const nid = await salveaza(false);      // întâi se salvează ce e pe ecran
     if (!nid) return;
     setLucreaza(true);
@@ -234,210 +280,213 @@ export default function PaginaNir() {
 
   if (!incarcat) return <p className="text-mut text-sm">Se încarcă…</p>;
 
-  const t = cautArticol.trim().toLowerCase();
-  const potriviri = t ? nomenclator.filter((a) => a.activ && (a.denumire.toLowerCase().includes(t) || a.cod_saga.toLowerCase().includes(t))).slice(0, 8) : [];
-  const camp = "rounded-lg border-2 border-line px-2.5 py-1.5 w-full outline-none focus:border-acc disabled:bg-paper disabled:text-text";
+  const t = cauta.trim().toLowerCase();
+  // Piesele puse rămân mereu la vedere (și când se caută altceva), ca să nu „dispară”.
+  const vizibile = !editabil ? linii : linii.filter((l) => (!doarPuse || pusa(l))
+    && (pusa(l) || !t || l.denumire.toLowerCase().includes(t) || l.cod_saga.toLowerCase().includes(t)));
+  const camp = "rounded-lg border-2 border-line px-2.5 py-2 w-full outline-none focus:border-acc disabled:bg-paper disabled:text-text";
   const eticheta = "block text-xs text-mut mb-1";
+  const titluPas = (n: number, titlu: string, extra?: ReactNode) => (
+    <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1 mb-3">
+      <h2 className="font-disp font-semibold text-[15px]">{editabil && <span className="text-mut mr-1.5">{n}.</span>}{titlu}</h2>{extra}
+    </div>
+  );
+  const comisieText = antet.comisie.filter((c) => c.trim()).join(", ");
+  const semnaturiCompletate = Boolean(comisieText || antet.primit_gestiune_nume.trim());
+  const segment = (activ: boolean) => `rounded-md px-3 py-1.5 font-semibold ${activ ? "bg-ink text-white" : "text-mut hover:text-ink"}`;
 
   return (
     <div className="space-y-4" ref={sus}>
       {/* ===== TITLUL ȘI STAREA ===== */}
-      <div className="flex items-end justify-between flex-wrap gap-3">
-        <div>
-          <Link href="/admin/nir" className="text-sm text-mut hover:text-acc">← NIR-uri</Link>
-          <h1 className="font-disp font-bold text-2xl mt-1 flex items-center gap-3 flex-wrap">
-            {nou ? "NIR nou" : stare?.numar ? `NIR nr. ${stare.numar}` : `Ciornă NIR #${id}`}
-            {stare && <EtichetaStareNir stare={stare.status} titlu={stare.saga_eroare} />}
-          </h1>
-          <p className="text-sm text-mut mt-1">Notă de recepție și constatare de diferențe — PIESE AUTO PAS SRL</p>
-        </div>
+      <div>
+        <Link href="/admin/nir" className="text-sm text-mut hover:text-acc">← NIR-uri</Link>
+        <h1 className="font-disp font-bold text-2xl mt-1 flex items-center gap-3 flex-wrap">
+          {nou ? "NIR nou" : stare?.numar ? `NIR nr. ${stare.numar}` : `Ciornă NIR #${id}`}
+          {stare && <EtichetaStareNir stare={stare.status} titlu={stare.saga_eroare} />}
+        </h1>
+        {nou && <p className="text-sm text-mut mt-1">Furnizorul, mașina și cantitățile pieselor — restul se completează singur.</p>}
       </div>
 
       {stare?.status === "anulat" && (
         <div className="card p-3 text-sm border-2 border-line">Anulat{stare.anulat_la ? ` la ${new Date(stare.anulat_la).toLocaleString("ro-RO")}` : ""}. Motiv: <b>{stare.motiv_anulare}</b></div>
       )}
       {stare && stare.status !== "draft" && stare.status !== "anulat" && (
-        <div className="card p-3 text-sm bg-paper">Validat{stare.validat_la ? ` la ${new Date(stare.validat_la).toLocaleString("ro-RO")}` : ""} — conținutul nu se mai modifică. Pentru o corectură: anulați NIR-ul (cu motiv) și faceți altul.</div>
-      )}
-      {msg && (
-        <div role="status" className={`card p-3 text-sm border-2 ${msg.tip === "ok" ? "border-ok/30 bg-ok/10 text-ok" : "border-red-300 bg-red-50 text-red-800"}`}>{msg.text}</div>
+        <div className="card p-3 text-sm bg-paper">Validat{stare.validat_la ? ` la ${new Date(stare.validat_la).toLocaleString("ro-RO")}` : ""} — nu se mai modifică. Pentru o corectură: anulați NIR-ul (cu motiv) și faceți altul.</div>
       )}
 
-      {/* ===== ANTETUL ===== */}
-      <fieldset disabled={!editabil || lucreaza} className="card p-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-4 text-sm">
-        <legend className="sr-only">Antetul NIR-ului</legend>
-        <label><span className={eticheta}>Data NIR</span>
-          <input type="date" value={antet.data} onChange={(e) => pune("data", e.target.value)} className={camp} /></label>
-        <label className="sm:col-span-1 lg:col-span-3"><span className={eticheta}>Furnizor (nume / firmă) *</span>
-          <input value={antet.furnizor_nume} onChange={(e) => pune("furnizor_nume", e.target.value)} maxLength={200} className={camp} placeholder="ex. Popescu Ion" /></label>
-        <label><span className={eticheta}>CNP / CIF furnizor</span>
-          <input value={antet.furnizor_cod} onChange={(e) => pune("furnizor_cod", e.target.value)} maxLength={20} inputMode="numeric" className={camp} /></label>
-        <label className="sm:col-span-1 lg:col-span-3"><span className={eticheta}>Adresa furnizorului</span>
-          <input value={antet.furnizor_adresa} onChange={(e) => pune("furnizor_adresa", e.target.value)} maxLength={300} className={camp} /></label>
-        <label><span className={eticheta}>Document însoțitor</span>
-          <select value={antet.doc_tip} onChange={(e) => pune("doc_tip", e.target.value)} className={camp}>
-            <option value="">—</option>
-            {TIPURI_DOCUMENT.map(([v, t]) => <option key={v} value={v}>{t}</option>)}
-          </select></label>
-        <label><span className={eticheta}>Nr. document</span>
-          <input value={antet.doc_numar} onChange={(e) => pune("doc_numar", e.target.value)} maxLength={50} className={camp} /></label>
-        <label><span className={eticheta}>Data documentului</span>
-          <input type="date" value={antet.doc_data} onChange={(e) => pune("doc_data", e.target.value)} className={camp} /></label>
-        <label><span className={eticheta}>Auto nr.</span>
-          <input value={antet.auto_nr} onChange={(e) => pune("auto_nr", e.target.value)} maxLength={20} className={camp} /></label>
-        <label className="lg:col-span-2"><span className={eticheta}>Delegat</span>
-          <input value={antet.delegat} onChange={(e) => pune("delegat", e.target.value)} maxLength={100} className={camp} /></label>
-        <label className="lg:col-span-2"><span className={eticheta}>Gestiunea</span>
-          <input value={antet.gestiune} onChange={(e) => pune("gestiune", e.target.value)} maxLength={50} className={camp} placeholder="de confirmat cu contabila" /></label>
+      {/* ===== 1. DE LA CINE ===== */}
+      <fieldset disabled={!editabil || lucreaza} className="card p-4 text-sm">
+        {titluPas(1, "De la cine am cumpărat")}
+        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+          <label className="sm:col-span-2"><span className={eticheta}>Nume furnizor *</span>
+            <input value={antet.furnizor_nume} onChange={(e) => pune("furnizor_nume", e.target.value)} maxLength={200} className={camp}
+              placeholder="ex. Popescu Ion" autoFocus={nou} /></label>
+          <label><span className={eticheta}>CNP / CIF</span>
+            <input value={antet.furnizor_cod} onChange={(e) => pune("furnizor_cod", e.target.value.replace(/\s/g, ""))} maxLength={20}
+              inputMode="numeric" className={camp} /></label>
+          <label><span className={eticheta}>Contract nr.</span>
+            <input value={antet.doc_numar} onChange={(e) => pune("doc_numar", e.target.value)} maxLength={50} className={camp} /></label>
+          <label className="sm:col-span-2 lg:col-span-4"><span className={eticheta}>Adresa furnizorului</span>
+            <input value={antet.furnizor_adresa} onChange={(e) => pune("furnizor_adresa", e.target.value)} maxLength={300} className={camp}
+              placeholder="ex. Bicaz, jud. Neamț" /></label>
+        </div>
+        <details className="mt-3">
+          <summary className="cursor-pointer text-xs text-mut hover:text-acc select-none">
+            Alte date: NIR din {dataRo(antet.data)} · {TIPURI.find(([v]) => v === antet.doc_tip)?.[1] ?? "fără document"}
+            {antet.doc_data && antet.doc_data !== antet.data ? ` din ${dataRo(antet.doc_data)}` : ""}
+            {antet.gestiune ? ` · gestiunea ${antet.gestiune}` : ""}{antet.auto_nr ? ` · auto ${antet.auto_nr}` : ""}
+            {editabil ? " — apăsați pentru a schimba" : ""}
+          </summary>
+          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4 mt-3">
+            <label><span className={eticheta}>Data NIR</span>
+              <input type="date" value={antet.data} onChange={(e) => pune("data", e.target.value)} className={camp} /></label>
+            <label><span className={eticheta}>Document însoțitor</span>
+              <select value={antet.doc_tip} onChange={(e) => pune("doc_tip", e.target.value)} className={camp}>
+                <option value="">—</option>
+                {TIPURI.map(([v, x]) => <option key={v} value={v}>{x}</option>)}
+              </select></label>
+            <label><span className={eticheta}>Data documentului</span>
+              <input type="date" value={antet.doc_data} onChange={(e) => pune("doc_data", e.target.value)} className={camp} /></label>
+            <label><span className={eticheta}>Gestiunea</span>
+              <input value={antet.gestiune} onChange={(e) => pune("gestiune", e.target.value)} maxLength={50} className={camp} /></label>
+            <label><span className={eticheta}>Auto nr.</span>
+              <input value={antet.auto_nr} onChange={(e) => pune("auto_nr", e.target.value.toUpperCase())} maxLength={20} className={camp} /></label>
+            <label className="lg:col-span-3"><span className={eticheta}>Delegat</span>
+              <input value={antet.delegat} onChange={(e) => pune("delegat", e.target.value)} maxLength={100} className={camp} /></label>
+          </div>
+        </details>
       </fieldset>
 
-      {/* ===== MAȘINA ȘI PREȚUL EI ===== */}
-      <fieldset disabled={!editabil || lucreaza} className="card p-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-4 text-sm">
-        <legend className="font-disp font-semibold text-[13px] px-1">Mașina din care provin piesele</legend>
-        <label className="lg:col-span-2"><span className={eticheta}>Din „Mașini la dezmembrat” (opțional)</span>
-          <select value={antet.vehicul_id} onChange={(e) => alegeVehicul(e.target.value)} className={camp}>
-            <option value="">— fără legătură —</option>
-            {vehicule.map((v) => <option key={v.id} value={v.id}>{v.nume}</option>)}
-          </select></label>
-        <label className="lg:col-span-2"><span className={eticheta}>Descrierea mașinii (apare pe NIR)</span>
-          <input value={antet.vehicul_descriere} onChange={(e) => pune("vehicul_descriere", e.target.value)} maxLength={200} className={camp} placeholder="ex. Ford Mondeo 2.0 TDCi 2012" /></label>
-        <label><span className={eticheta}>VIN</span>
-          <input value={antet.vin} onChange={(e) => pune("vin", e.target.value.toUpperCase())} maxLength={17} className={`${camp} font-mono`} /></label>
-        <label><span className={eticheta}>Nr. înmatriculare</span>
-          <input value={antet.nr_inmatriculare} onChange={(e) => pune("nr_inmatriculare", e.target.value.toUpperCase())} maxLength={15} className={camp} /></label>
-        <label><span className={eticheta}>Preț de achiziție (lei)</span>
-          <input value={antet.pret_achizitie} onChange={(e) => pune("pret_achizitie", e.target.value)} inputMode="decimal" className={camp} placeholder="ex. 3700" /></label>
+      {/* ===== 2. MAȘINA ===== */}
+      <fieldset disabled={!editabil || lucreaza} className="card p-4 text-sm">
+        {titluPas(2, "Mașina")}
+        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+          <label className="sm:col-span-2"><span className={eticheta}>Din „Mașini la dezmembrat” (completează singur)</span>
+            <select value={antet.vehicul_id} onChange={(e) => alegeVehicul(e.target.value)} className={camp}>
+              <option value="">— alta / fără legătură —</option>
+              {vehicule.map((v) => <option key={v.id} value={v.id}>{v.nume}</option>)}
+            </select></label>
+          <label className="sm:col-span-2"><span className={eticheta}>Descrierea mașinii (apare pe NIR)</span>
+            <input value={antet.vehicul_descriere} onChange={(e) => pune("vehicul_descriere", e.target.value)} maxLength={200} className={camp}
+              placeholder="ex. Ford Mondeo 2.0 TDCi 2012" /></label>
+          <label><span className={eticheta}>Preț de cumpărare (lei)</span>
+            <input value={antet.pret_achizitie} onChange={(e) => pune("pret_achizitie", e.target.value)} inputMode="decimal"
+              className={`${camp} font-semibold`} placeholder="ex. 3700" /></label>
+          <label><span className={eticheta}>VIN (opțional)</span>
+            <input value={antet.vin} onChange={(e) => pune("vin", e.target.value.toUpperCase().replace(/\s/g, ""))} maxLength={17} className={`${camp} font-mono`} /></label>
+          <label><span className={eticheta}>Nr. înmatriculare (opțional)</span>
+            <input value={antet.nr_inmatriculare} onChange={(e) => pune("nr_inmatriculare", e.target.value.toUpperCase())} maxLength={15} className={camp} /></label>
+        </div>
+      </fieldset>
+
+      {/* ===== 3. PIESELE ===== */}
+      <div className="card p-4 text-sm">
+        {titluPas(3, "Piesele recepționate", editabil && (
+          <span className="text-xs text-mut">Puneți doar cantitatea; rândurile fără cantitate nu intră pe NIR.</span>
+        ))}
+
         {editabil && (
-          <div className="flex flex-col justify-end gap-1.5">
-            <span className={eticheta}>Împarte prețul mașinii pe piese</span>
-            <div className="flex flex-wrap gap-1.5">
-              <button type="button" onClick={() => repartizeazaPret("cantitati")} className="rounded-lg border-2 border-line px-2.5 py-1.5 text-xs font-semibold hover:border-acc"
-                title="Fiecare bucată primește aceeași parte">pe bucăți</button>
-              <button type="button" onClick={() => repartizeazaPret("valori")} className="rounded-lg border-2 border-line px-2.5 py-1.5 text-xs font-semibold hover:border-acc"
-                title="Valorile scrise deja se scalează ca suma lor să dea prețul mașinii">după valorile scrise</button>
+          <div className="flex flex-wrap items-center gap-2 mb-3">
+            <input value={cauta} onChange={(e) => setCauta(e.target.value)} placeholder="Caută piesa (denumire sau cod)"
+              className="rounded-lg border-2 border-line px-3 py-2 w-64 max-w-full outline-none focus:border-acc" />
+            <button type="button" onClick={() => setDoarPuse((x) => !x)} aria-pressed={doarPuse}
+              className={`rounded-lg border-2 px-3 py-2 font-semibold ${doarPuse ? "border-acc" : "border-line hover:border-acc"}`}>
+              {doarPuse ? "✓ " : ""}Doar ce am pus ({puse.length})</button>
+            <div className="sm:ml-auto flex flex-wrap items-center gap-1 rounded-lg border-2 border-line p-1" role="radiogroup" aria-label="Cum se pun prețurile">
+              <button type="button" role="radio" aria-checked={pretAuto} onClick={() => { if (!pretAuto) { setPretAuto(true); setModificat(true); } }}
+                className={segment(pretAuto)} title="Prețul mașinii se împarte egal pe fiecare bucată">Împarte prețul mașinii</button>
+              <button type="button" role="radio" aria-checked={!pretAuto} onClick={treciLaMana}
+                className={segment(!pretAuto)} title="Scrieți prețul fiecărei piese">Prețuri de mână</button>
             </div>
           </div>
         )}
-      </fieldset>
+        {editabil && pretAuto && pretMasinaBani === null && puse.length > 0 && (
+          <p className="mb-3 rounded-lg border-2 border-amber-300 bg-amber-50 text-amber-800 p-2.5">
+            Scrieți prețul de cumpărare al mașinii (pasul 2): se împarte singur, egal pe fiecare bucată.</p>
+        )}
 
-      {/* ===== LINIILE ===== */}
-      <div className="card p-4 space-y-3">
-        <div className="flex flex-wrap items-center gap-2">
-          <b className="font-disp font-semibold text-[13px] mr-auto">Bunuri recepționate</b>
-          {editabil && (
-            <>
-              <div className="relative">
-                <input value={cautArticol} onChange={(e) => setCautArticol(e.target.value)} placeholder="Adaugă articol: caută denumire sau cod"
-                  className="rounded-lg border-2 border-line px-3 py-1.5 text-sm w-72 max-w-full outline-none focus:border-acc" />
-                {potriviri.length > 0 && (
-                  <div className="absolute z-20 top-full mt-1 inset-x-0 bg-white border border-line rounded-xl shadow-card overflow-hidden">
-                    {potriviri.map((a) => (
-                      <button key={a.id} type="button" onClick={() => adaugaArticol(a)}
-                        className="w-full text-left px-3 py-2 text-sm hover:bg-paper flex justify-between gap-3">
-                        <span>{a.denumire}</span><span className="text-mut font-mono text-xs">{a.cod_saga}</span></button>
-                    ))}
-                  </div>
-                )}
-              </div>
-              <button type="button" onClick={adaugaSetStandard} className="rounded-lg border-2 border-line px-3 py-1.5 text-sm font-semibold hover:border-acc">
-                + Setul standard de dezmembrare</button>
-            </>
-          )}
-        </div>
-        {linii.length === 0 ? (
-          <p className="text-sm text-mut py-6 text-center">Nicio linie încă. {editabil && "Adăugați articole din nomenclator sau setul standard."}</p>
+        {vizibile.length === 0 ? (
+          <p className="text-mut py-6 text-center">{linii.length === 0
+            ? "Nomenclatorul e gol — adăugați articole din „Nomenclator SAGA”." : "Nicio piesă nu se potrivește căutării."}</p>
         ) : (
-          <div className="overflow-x-auto">
-            <table className="tabel-carduri w-full text-sm md:min-w-[980px]">
-              <thead><tr className="text-left text-mut text-xs border-b border-line">
-                <th className="px-2 py-2">Nr.</th><th className="px-2 py-2">Denumire / cod SAGA</th><th className="px-2 py-2">U/M</th>
-                <th className="px-2 py-2">Cant. document</th><th className="px-2 py-2">Cant. recepționată</th><th className="px-2 py-2">Dif.</th>
-                <th className="px-2 py-2">Preț unitar</th><th className="px-2 py-2 text-right">Valoare</th><th className="px-2 py-2">Observații (piesa concretă)</th>
-                {editabil && <th className="px-2 py-2"></th>}</tr></thead>
-              <tbody className="divide-y divide-line">
-                {linii.map((l, i) => {
-                  const v = valoareBani(l.cant_receptionata, l.pret);
-                  const dif = diferentaCantitate(l.cant_document, l.cant_receptionata);
-                  const gol = l.cant_receptionata.trim() === "";
-                  return (
-                    <tr key={l.cheie} className={gol ? "opacity-60" : ""}>
-                      <td data-eticheta="Nr." className="px-2 py-1.5 text-mut">{i + 1}</td>
-                      <td data-eticheta="Articol" className="px-2 py-1.5"><b className="font-semibold">{l.denumire}</b>
-                        <span className="block text-xs text-mut font-mono">{l.cod_saga}</span></td>
-                      <td data-eticheta="U/M" className="px-2 py-1.5 text-mut">{l.um}</td>
-                      <td data-eticheta="Cant. document" className="px-2 py-1.5">
-                        <input value={l.cant_document} onChange={(e) => puneLinie(l.cheie, "cant_document", e.target.value)} disabled={!editabil}
-                          inputMode="decimal" className={`${camp} w-20`} aria-label={`cantitate document, ${l.denumire}`} /></td>
-                      <td data-eticheta="Cant. recepționată" className="px-2 py-1.5">
-                        <input value={l.cant_receptionata} onChange={(e) => puneLinie(l.cheie, "cant_receptionata", e.target.value)} disabled={!editabil}
-                          inputMode="decimal" className={`${camp} w-20`} aria-label={`cantitate recepționată, ${l.denumire}`} /></td>
-                      <td data-eticheta="Diferență" className={`px-2 py-1.5 font-semibold ${dif && dif !== "0" ? "text-red-700" : "text-mut"}`}>{dif ?? "—"}</td>
-                      <td data-eticheta="Preț unitar" className="px-2 py-1.5">
-                        <input value={l.pret} onChange={(e) => puneLinie(l.cheie, "pret", e.target.value)} disabled={!editabil}
-                          inputMode="decimal" className={`${camp} w-28`} aria-label={`preț, ${l.denumire}`} /></td>
-                      <td data-eticheta="Valoare" className="px-2 py-1.5 text-right font-disp font-semibold whitespace-nowrap">{v === null ? "—" : leiBani(v / 100)}</td>
-                      <td data-eticheta="Observații" className="px-2 py-1.5">
-                        <input value={l.observatii} onChange={(e) => puneLinie(l.cheie, "observatii", e.target.value)} disabled={!editabil}
-                          maxLength={300} className={`${camp} min-w-[180px]`} placeholder="ex. far stânga" aria-label={`observații, ${l.denumire}`} /></td>
-                      {editabil && <td className="px-2 py-1.5"><button type="button" onClick={() => scoateLinie(l.cheie)}
-                        className="text-red-700 text-xs font-semibold hover:underline" aria-label={`scoate ${l.denumire}`}>Scoate</button></td>}
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
+          <ul className="divide-y divide-line border-y border-line">
+            {vizibile.map((l) => {
+              const e = pusa(l);
+              const pr = e ? pretDe(l) : "";
+              const v = e ? valoareBani(l.cant_receptionata, pr) : null;
+              return (
+                <li key={l.nomenclator_id}
+                  className={`py-2 px-2 grid gap-x-3 gap-y-2 items-center grid-cols-[1fr_auto] md:grid-cols-[minmax(150px,1.2fr)_auto_130px_110px_minmax(140px,1fr)] ${e ? "bg-paper" : ""}`}>
+                  <div className={e ? "" : "text-mut"}>
+                    <b className={`font-semibold ${e ? "text-ink" : ""}`}>{l.denumire}</b>
+                    <span className="block text-[11px] font-mono">{l.cod_saga} · {l.um}</span>
+                  </div>
+                  {/* cantitatea, cu + / − mari (pentru tabletă) */}
+                  <div className="flex items-center gap-1 justify-self-end md:justify-self-start">
+                    {editabil && <button type="button" onClick={() => schimbaCant(l, -1)} disabled={!e || lucreaza} aria-label={`scade ${l.denumire}`}
+                      className="h-9 w-9 rounded-lg border-2 border-line bg-white text-lg font-bold leading-none disabled:opacity-30 hover:border-acc">−</button>}
+                    <input value={l.cant_receptionata} onChange={(x) => puneLinie(l.nomenclator_id, "cant_receptionata", x.target.value)}
+                      disabled={!editabil || lucreaza} inputMode="decimal" placeholder="0" aria-label={`cantitate, ${l.denumire}`}
+                      className="h-9 w-14 rounded-lg border-2 border-line bg-white text-center font-semibold outline-none focus:border-acc disabled:bg-transparent disabled:border-transparent" />
+                    {editabil && <button type="button" onClick={() => schimbaCant(l, 1)} disabled={lucreaza} aria-label={`adaugă ${l.denumire}`}
+                      className="h-9 w-9 rounded-lg border-2 border-line bg-white text-lg font-bold leading-none hover:border-acc">+</button>}
+                  </div>
+                  {e && (
+                    <>
+                      <label className="flex items-center gap-1.5">
+                        <span className="text-xs text-mut md:hidden">Preț/buc</span>
+                        <input value={pr} onChange={(x) => scriePret(l, x.target.value)} disabled={!editabil || lucreaza} inputMode="decimal"
+                          aria-label={`preț pe bucată, ${l.denumire}`} placeholder={pretAuto ? "auto" : "preț"}
+                          className={`h-9 w-full rounded-lg border-2 border-line bg-white px-2 text-right outline-none focus:border-acc disabled:bg-transparent disabled:border-transparent ${pretAuto ? "text-mut" : ""}`} />
+                      </label>
+                      <span className="text-right font-disp font-semibold whitespace-nowrap">{v === null ? "—" : leiBani(v / 100)}</span>
+                      <input value={l.observatii} onChange={(x) => puneLinie(l.nomenclator_id, "observatii", x.target.value)} disabled={!editabil || lucreaza}
+                        maxLength={300} placeholder={editabil ? "detaliu (opțional), ex. stânga față" : ""} aria-label={`observații, ${l.denumire}`}
+                        className="col-span-2 md:col-span-1 h-9 rounded-lg border-2 border-line bg-white px-2 text-xs outline-none focus:border-acc disabled:bg-transparent disabled:border-transparent" />
+                    </>
+                  )}
+                </li>
+              );
+            })}
+          </ul>
+        )}
+
+        {editabil && !pretAuto && puse.length > 0 && pretMasinaBani !== null && diferentaFataDeMasina !== 0 && (
+          <div className="mt-3 rounded-lg border-2 border-amber-300 bg-amber-50 text-amber-800 p-2.5 flex flex-wrap items-center gap-2">
+            <span className="mr-auto">Totalul pieselor ({leiBani(total / 100)}) diferă de prețul mașinii ({leiBani(pretMasinaBani / 100)}) cu {leiBani(diferentaFataDeMasina / 100)}. Nu e o blocare.</span>
+            <button type="button" onClick={potrivesteLaMasina} className="rounded-lg border-2 border-amber-400 bg-white px-3 py-1.5 font-semibold">
+              Potrivește totalul la prețul mașinii</button>
           </div>
         )}
-        <div className="flex flex-wrap justify-end items-baseline gap-x-6 gap-y-1 text-sm border-t border-line pt-3">
-          {editabil && linii.length > liniiCompletate.length && (
-            <span className="text-xs text-mut mr-auto">{linii.length - liniiCompletate.length} linii fără cantitate — nu se salvează.</span>
-          )}
-          <span>TOTAL: <b className="font-disp text-lg">{leiBani((editabil ? total : Math.round((stare?.total ?? 0) * 100)) / 100)}</b></span>
-        </div>
-        {pretMasinaBani !== null && diferentaFataDeMasina !== 0 && (
-          <div className="rounded-lg border-2 border-amber-300 bg-amber-50 text-amber-800 p-2.5 text-sm">
-            Totalul pieselor ({leiBani(total / 100)}) diferă de prețul mașinii ({leiBani(pretMasinaBani / 100)}) cu {leiBani(diferentaFataDeMasina / 100)}.
-            Nu e o blocare: regula exactă (dacă totalul trebuie să fie egal cu prețul) o confirmă contabila.
-          </div>
+        {editabil && pretAuto && automat && diferentaFataDeMasina !== 0 && (
+          <p className="mt-3 text-xs text-mut">Din rotunjirea la bani pe piesele cu mai multe bucăți, totalul iese cu {leiBani(Math.abs(diferentaFataDeMasina) / 100)} diferit de prețul mașinii.</p>
         )}
       </div>
 
-      {/* ===== RECEPȚIA ===== */}
-      <fieldset disabled={!editabil || lucreaza} className="card p-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-4 text-sm">
-        <legend className="font-disp font-semibold text-[13px] px-1">Comisia de recepție și gestiunea</legend>
-        {antet.comisie.map((c, i) => (
-          <label key={i}><span className={eticheta}>Membru comisie {i + 1}</span>
-            <input value={c} maxLength={100} className={camp}
-              onChange={(e) => { const v = [...antet.comisie]; v[i] = e.target.value; setAntet((a) => ({ ...a, comisie: v })); setModificat(true); }} /></label>
-        ))}
-        <label><span className={eticheta}>Primit în gestiune (nume)</span>
-          <input value={antet.primit_gestiune_nume} onChange={(e) => pune("primit_gestiune_nume", e.target.value)} maxLength={100} className={camp} /></label>
-        <label className="sm:col-span-2 lg:col-span-4"><span className={eticheta}>Observații / constatări</span>
-          <textarea value={antet.observatii} onChange={(e) => pune("observatii", e.target.value)} maxLength={1000} rows={2} className={camp} /></label>
+      {/* ===== 4. SEMNĂTURILE ===== */}
+      <fieldset disabled={!editabil || lucreaza} className="card p-4 text-sm">
+        <details open={!editabil || !semnaturiCompletate}>
+          <summary className="cursor-pointer select-none">
+            <span className="font-disp font-semibold text-[15px]">{editabil && <span className="text-mut mr-1.5">4.</span>}Comisia de recepție și observații</span>
+            <span className="block text-xs text-mut mt-0.5">
+              {semnaturiCompletate
+                ? `Comisia: ${comisieText || "—"} · primit în gestiune: ${antet.primit_gestiune_nume || "—"}${nou ? " (ca la NIR-ul anterior)" : ""}${editabil ? " — apăsați pentru a schimba" : ""}`
+                : "Se completează o singură dată; NIR-urile următoare le preiau singure."}
+            </span>
+          </summary>
+          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4 mt-3">
+            {antet.comisie.map((c, i) => (
+              <label key={i}><span className={eticheta}>Membru comisie {i + 1}</span>
+                <input value={c} maxLength={100} className={camp}
+                  onChange={(e) => { const v = [...antet.comisie]; v[i] = e.target.value; setAntet((a) => ({ ...a, comisie: v })); setModificat(true); }} /></label>
+            ))}
+            <label><span className={eticheta}>Primit în gestiune (nume)</span>
+              <input value={antet.primit_gestiune_nume} onChange={(e) => pune("primit_gestiune_nume", e.target.value)} maxLength={100} className={camp} /></label>
+            <label className="sm:col-span-2 lg:col-span-4"><span className={eticheta}>Observații / constatări (opțional)</span>
+              <textarea value={antet.observatii} onChange={(e) => pune("observatii", e.target.value)} maxLength={1000} rows={2} className={camp} /></label>
+          </div>
+        </details>
       </fieldset>
-
-      {/* ===== ACȚIUNILE ===== */}
-      <div className="flex flex-wrap gap-2 sticky bottom-0 bg-paper/95 py-3 border-t border-line z-10">
-        {editabil ? (
-          <>
-            <button onClick={() => salveaza()} disabled={lucreaza} className="rounded-xl border-2 border-line bg-white px-4 py-2.5 text-sm font-semibold hover:border-acc disabled:opacity-50">
-              {lucreaza ? "Se lucrează…" : "Salvează ciorna"}</button>
-            <button onClick={valideaza} disabled={lucreaza} className="btn-acc !py-2.5 !px-4 text-sm disabled:opacity-50">Validează NIR-ul</button>
-            {!nou && <button onClick={stergeCiorna} disabled={lucreaza} className="ml-auto rounded-xl border-2 border-red-300 text-red-800 px-4 py-2.5 text-sm font-semibold hover:bg-red-50 disabled:opacity-50">Șterge ciorna</button>}
-          </>
-        ) : stare?.status !== "anulat" ? (
-          <button onClick={anuleaza} disabled={lucreaza} className="rounded-xl border-2 border-red-300 text-red-800 px-4 py-2.5 text-sm font-semibold hover:bg-red-50 disabled:opacity-50">Anulează NIR-ul…</button>
-        ) : null}
-        {brut && !modificat && (
-          <button onClick={() => tiparesteNir(brut)} className="rounded-xl border-2 border-line bg-white px-4 py-2.5 text-sm font-semibold hover:border-acc">Tipărește</button>
-        )}
-        {brut && brut.status !== "draft" && brut.status !== "anulat" && (
-          <button onClick={async () => { const e = await descarcaXmlNir(brut); if (e) setMsg({ tip: "eroare", text: `XML-ul nu se poate construi: ${e}` }); }}
-            className="rounded-xl border-2 border-line bg-white px-4 py-2.5 text-sm font-semibold hover:border-acc"
-            title="Descarcă exact fișierul care ar pleca în SAGA. Nu trimite nimic.">Previzualizează XML-ul</button>
-        )}
-        {modificat && <span className="self-center text-xs text-amber-800 font-semibold">Modificări nesalvate</span>}
-      </div>
 
       {/* ===== SAGA ===== */}
       {brut && brut.status !== "draft" && brut.status !== "anulat" && <PanouSagaNir n={brut} laSchimbare={incarca} />}
@@ -457,6 +506,41 @@ export default function PaginaNir() {
           </ul>
         </details>
       )}
+
+      {/* ===== BARA DE JOS: totalul, mesajele și acțiunile, mereu la vedere ===== */}
+      <div className="sticky bottom-0 z-10 bg-paper/95 backdrop-blur border-t border-line py-3 space-y-2">
+        {msg && (
+          <div role="status" className={`rounded-lg p-2.5 text-sm border-2 ${msg.tip === "ok" ? "border-ok/30 bg-ok/10 text-ok" : "border-red-300 bg-red-50 text-red-800"}`}>{msg.text}</div>
+        )}
+        <div className="flex flex-wrap items-center gap-2">
+          <div className="mr-auto text-sm leading-tight">
+            <span className="text-mut">{editabil ? puse.length : linii.length} articole{editabil && bucati ? ` · ${bucati} buc.` : ""} · </span>
+            TOTAL <b className="font-disp text-lg">{leiBani((editabil ? total : Math.round((stare?.total ?? 0) * 100)) / 100)}</b>
+            {modificat && <span className="block text-xs text-amber-800 font-semibold">Modificări nesalvate</span>}
+          </div>
+          {editabil ? (
+            <>
+              {!nou && <button onClick={stergeCiorna} disabled={lucreaza} className="rounded-xl border-2 border-red-300 text-red-800 px-3 py-2.5 text-sm font-semibold hover:bg-red-50 disabled:opacity-50">Șterge</button>}
+              {brut && !modificat && <button onClick={() => tiparesteNir(brut)} className="rounded-xl border-2 border-line bg-white px-3 py-2.5 text-sm font-semibold hover:border-acc">Tipărește</button>}
+              <button onClick={() => salveaza()} disabled={lucreaza} className="rounded-xl border-2 border-line bg-white px-4 py-2.5 text-sm font-semibold hover:border-acc disabled:opacity-50">
+                {lucreaza ? "Se lucrează…" : "Salvează ciorna"}</button>
+              <button onClick={valideaza} disabled={lucreaza} className="btn-acc !py-2.5 !px-5 text-sm disabled:opacity-50">Validează NIR-ul</button>
+            </>
+          ) : (
+            <>
+              {brut && <button onClick={() => tiparesteNir(brut)} className="btn-acc !py-2.5 !px-5 text-sm">Tipărește</button>}
+              {brut && brut.status !== "anulat" && (
+                <button onClick={async () => { const e = await descarcaXmlNir(brut); if (e) setMsg({ tip: "eroare", text: `XML-ul nu se poate construi: ${e}` }); }}
+                  className="rounded-xl border-2 border-line bg-white px-3 py-2.5 text-sm font-semibold hover:border-acc"
+                  title="Descarcă exact fișierul care ar pleca în SAGA. Nu trimite nimic.">XML pentru SAGA</button>
+              )}
+              {stare?.status !== "anulat" && (
+                <button onClick={anuleaza} disabled={lucreaza} className="rounded-xl border-2 border-red-300 text-red-800 px-3 py-2.5 text-sm font-semibold hover:bg-red-50 disabled:opacity-50">Anulează…</button>
+              )}
+            </>
+          )}
+        </div>
+      </div>
     </div>
   );
 }

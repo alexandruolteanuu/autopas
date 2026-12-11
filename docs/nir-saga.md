@@ -324,8 +324,15 @@ iar ceasul facturilor nu e atins.
 
 1. **O singură dată:** Admin → NIR-uri → „Numărul următor” (ex. 897). Admin → Integrări → „Saga — NIR”: câmpurile
    confirmate de contabilă, salvare FĂRĂ „Activă”.
-2. **Un NIR:** „+ NIR nou” → furnizorul, documentul, mașina (prețul vine singur) → „+ Setul standard” → cantitățile →
-   „pe bucăți” (sau prețuri scrise de mână) → „Salvează ciorna” → „Validează” (primește numărul; nu se mai modifică).
+2. **Un NIR** („+ NIR nou”, 4 pași pe o singură pagină):
+   1. *De la cine*: numele (singurul obligatoriu), CNP, nr. contractului, adresa. Data, tipul documentului, gestiunea,
+      auto nr. și delegatul stau sub „Alte date” și vin completate (data = azi, contract, gestiunea din „Saga — NIR”).
+   2. *Mașina*: aleasă din „Mașini la dezmembrat” (descrierea și prețul vin singure) sau scrisă de mână.
+   3. *Piesele*: toate articolele active sunt deja în listă — doar cantitatea, cu + / −. Prețul mașinii se împarte
+      SINGUR, egal pe bucăți; un preț scris de mână trece pe „Prețuri de mână” (cu „Potrivește totalul la prețul
+      mașinii”). „Doar ce am pus” ascunde restul.
+   4. *Semnăturile*: comisia și „primit în gestiune” se preiau de la NIR-ul anterior.
+   Bara de jos (totalul, mesajele, „Salvează ciorna”, „Validează NIR-ul”) stă mereu la vedere.
 3. **Tipărire:** „Tipărește” → semnături pe hârtie (sau „Salvează ca PDF”).
 4. **SAGA:** cu „Activă” bifată, NIR-ul pleacă singur în cel mult un minut; altfel „Trimite în SAGA”. Cu importul
    nevalidat (implicit), contabila îl găsește în SAGA → Diverse → Import date și îl validează ea.
