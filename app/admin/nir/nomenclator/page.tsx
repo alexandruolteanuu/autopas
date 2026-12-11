@@ -146,7 +146,7 @@ export default function NomenclatorNir() {
       <div>
         <Link href="/admin/nir" className="text-sm text-mut hover:text-acc">← NIR-uri</Link>
         <h1 className="font-disp font-bold text-2xl mt-1">Nomenclator SAGA pentru NIR</h1>
-        <p className="text-sm text-mut mt-1">Articolele din gestiunea SAGA pe care se fac recepțiile. Codul se scrie exact ca în SAGA (text: poate avea și litere, ex. 6K08).</p>
+        <p className="text-sm text-mut mt-1">Articolele din gestiunea SAGA pe care se fac recepțiile. Codul se scrie exact ca în SAGA (text: poate avea și litere, ex. CR0921).</p>
       </div>
 
       {faraFacturi > 0 && laFacturi.size > 0 && (

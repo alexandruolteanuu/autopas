@@ -10,11 +10,13 @@
 --                            la facturi lipsa e normală: acolo sunt doar categoriile site-ului mapate);
 --       COD DIFERIT        — denumirea există cu alt cod             → OPRIRE, se lămurește întâi;
 --       DENUMIRE DIFERITĂ  — codul e folosit de alt articol         → OPRIRE, se lămurește întâi;
---       inactiv            — există, dar e dezactivat (migrarea îl activează).
+--       inactiv            — există, dar e dezactivat (migrarea îl activează);
+--       se schimbă 6K08 → 1457070037 — MOTOR în nomenclatorul NIR (decizia proprietarului, o face migrarea);
+--       ok (variantă acceptată) — la facturi, același cod scris SENZOR / FURTUN AUTO / ARMATURA (acceptat).
 -- La final: articolele din nomenclatorul NIR care NU sunt în listă (rămân neatinse) și codurile cu „.0”.
 --
 -- Un singur tabel (SQL Editor-ul arată doar ultimul rezultat), cu problemele SUS.
--- Așteptat înainte de migrare: în „nomenclator NIR” 31 „ok” + 13 „lipsă”; nicio linie cu MAJUSCULE
+-- Așteptat înainte de migrare: în „nomenclator NIR” 30 „ok” + 13 „lipsă” + MOTOR „se schimbă”; nicio linie cu MAJUSCULE
 -- (COD DIFERIT / DENUMIRE DIFERITĂ / COD CU .0) în niciun tabel.
 -- ============================================================
 with l (denumire, cod_saga, nou) as (values
@@ -27,13 +29,14 @@ with l (denumire, cod_saga, nou) as (values
   ('ELECTROMOTOR','1457070048',false), ('FAR','1457070031',false), ('FURTUNE AUTO','1457070368',true),
   ('FUZETA AUTO','1457070324',true), ('GALERIE ADMISIE','1457070344',false), ('GRILA RADIATOR','1457070050',false),
   ('HAION','1457070042',false), ('INJECTOARE','1457070062',false), ('JANTE','1457070136',false),
-  ('JUG MOTOR','1457070112',true), ('MOTOR','6K08',false), ('OGLINDA','1457070063',false),
+  ('JUG MOTOR','1457070112',true), ('MOTOR','1457070037',false), ('OGLINDA','1457070063',false),
   ('PLANETARE','1457070240',false), ('PLANSA BORD','1457070064',true), ('POMPA AUTO','1457070044',false),
   ('PUNTE SPATE','1457070343',true), ('RACITOR GAZE','1457070168',true), ('RADIATOARE','1457070116',true),
   ('SCUT MOTOR','1457070045',false), ('SENZORI','1457070069',false), ('STOP AUTO','1457070036',false),
   ('TRAGER','1457070049',false), ('TURBINA','1457070056',false), ('USA AUTO','1457070039',false),
   ('VENTILATOARE','1457070075',false), ('VOLANTA','1457070135',true)
 ),
+variante (den_facturi, den_lista) as (values ('SENZOR','SENZORI'), ('FURTUN AUTO','FURTUNE AUTO'), ('ARMATURA','ARMATURA BARA')),
 nom as (select id, cod_saga, activ, denumire as den_baza,
                upper(regexp_replace(btrim(denumire), '\s+', ' ', 'g')) as den from public.saga_nomenclator),
 fac as (select categorie_id, cod_articol, denumire as den_baza,
@@ -43,6 +46,8 @@ r as (
   select 1 as t, 'nomenclator NIR' as tabela, l.denumire, l.cod_saga, l.nou,
          case
            when exists (select 1 from nom where nom.cod_saga = l.cod_saga and nom.den <> l.denumire) then 'DENUMIRE DIFERITĂ'
+           when l.denumire = 'MOTOR' and exists (select 1 from nom where nom.den = 'MOTOR' and nom.cod_saga = '6K08')
+                then 'se schimbă 6K08 → 1457070037'
            when exists (select 1 from nom where nom.den = l.denumire and nom.cod_saga <> l.cod_saga) then 'COD DIFERIT'
            when exists (select 1 from nom where nom.cod_saga = l.cod_saga and not nom.activ) then 'inactiv'
            when exists (select 1 from nom where nom.cod_saga = l.cod_saga) then 'ok'
@@ -54,8 +59,11 @@ r as (
   -- articolele de la facturi
   select 2, 'facturi', l.denumire, l.cod_saga, l.nou,
          case
-           when exists (select 1 from fac where fac.cod_articol = l.cod_saga and fac.den <> l.denumire) then 'DENUMIRE DIFERITĂ'
            when exists (select 1 from fac where fac.den = l.denumire and fac.cod_articol <> l.cod_saga) then 'COD DIFERIT'
+           when exists (select 1 from fac where fac.cod_articol = l.cod_saga and fac.den <> l.denumire
+                          and not exists (select 1 from variante v where v.den_lista = l.denumire and v.den_facturi = fac.den))
+                then 'DENUMIRE DIFERITĂ'
+           when exists (select 1 from fac where fac.cod_articol = l.cod_saga and fac.den <> l.denumire) then 'ok (variantă acceptată)'
            when exists (select 1 from fac where fac.cod_articol = l.cod_saga) then 'ok'
            else 'lipsă' end,
          (select string_agg(format('categoria %s: „%s” = %s', fac.categorie_id, fac.den_baza, fac.cod_articol), '; ') from fac

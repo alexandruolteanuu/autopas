@@ -35,7 +35,7 @@
 --
 -- Nu e `saga_articole` (aceea potrivește o categorie de pe SITE cu un cod SAGA, pentru facturi).
 -- Aici e lista articolelor din gestiune pe care se fac recepțiile. Codul e TEXT: există și coduri
--- nenumerice (MOTOR = 6K08), iar un cod ca 1457070118 nu are voie să devină „1457070118.0”.
+-- nenumerice (CARENAJE ROTI = CR0921), iar un cod ca 1457070118 nu are voie să devină „1457070118.0”.
 -- ------------------------------------------------------------
 create table if not exists public.saga_nomenclator (
   id                bigint generated always as identity primary key,
@@ -85,7 +85,7 @@ insert into public.saga_nomenclator (denumire, cod_saga, um, ordine) values
   ('HAION',                '1457070042', 'BUC', 180),
   ('INJECTOARE',           '1457070062', 'BUC', 190),
   ('JANTE',                '1457070136', 'BUC', 200),
-  ('MOTOR',                '6K08',       'BUC', 210),
+  ('MOTOR',                '1457070037', 'BUC', 210),   -- era 6K08 la rularea pe producție; migrarea 63 îl schimbă
   ('OGLINDA',              '1457070063', 'BUC', 220),
   ('PLANETARE',            '1457070240', 'BUC', 230),
   ('POMPA AUTO',           '1457070044', 'BUC', 240),
@@ -774,7 +774,7 @@ grant execute on function public.nir_seteaza_serie(int) to authenticated, servic
 
 -- ------------------------------------------------------------
 -- VERIFICAREA FINALĂ (doar citire). Rezultat așteptat la prima rulare:
---   31 | 6K08 | 1457070118 | true | true
+--   31 | 1457070037 | 1457070118 | true | true   (pe producție, la 11 dec. 2026, MOTOR era încă 6K08)
 -- (articole în nomenclator | codul MOTOR | codul EGR, fără „.0” | contorul există | anon nu vede NIR-urile)
 -- ------------------------------------------------------------
 select

@@ -177,7 +177,7 @@ Reguli pentru migrări noi:
   Planul și starea: `docs/saga-plan.md`.
 - **NIR** (planul, folosirea și jurnalul: `docs/nir-saga.md`): doar adminul îl face; numărul se dă la
   VALIDARE (`nir_serie`, fără goluri); după validare nu se mai modifică (paznic în bază), doar se anulează cu motiv.
-  Articolele vin din `saga_nomenclator` (codul SAGA e TEXT; lista finală = 44, migrarea 63), nu din `saga_articole`
+  Articolele vin din `saga_nomenclator` (codul SAGA e TEXT; lista finală = 44, migrarea 63; MOTOR = 1457070037, ca la facturi), nu din `saga_articole`
   (aceea e pentru facturi). În formular apar în ordine alfabetică, cu căutare.
   Trimiterea în SAGA trece prin ACELAȘI client (`lib/saga-api.mjs`: aceeași cheie, lacăt, rotire, jurnal).
   NIR-ul pleacă ca document de INTRARE (API-ul n-are „NIR”); maparea stă DOAR în `lib/saga-nir.mjs`, alegerile

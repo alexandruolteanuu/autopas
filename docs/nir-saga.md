@@ -68,7 +68,7 @@ recitită azi; și https://www.sagasoftware.ro/saga-web-api-uri-pentru-dezvoltat
 **Codurile din `nomenclator_categorii_saga.csv` vs. articolele folosite deja la facturi** (`saga_articole`,
 gestiunea „DEPOZIT PIESE VADURI”):
 - ACCESORII AUTO = 1457070043 — **se potrivește** (e articolul implicit al facturilor).
-- ⚠ **MOTOR**: NIR-ul folosește `6K08`, facturile vând pe `1457070037`.
+- ✅ **MOTOR**: era `6K08` pe NIR și `1457070037` la facturi — **decis de proprietar (11 dec. 2026): `1457070037` peste tot** (migrarea 63).
 - ⚠ **UȘĂ**: NIR-ul folosește USA AUTO `1457070039`, facturile vând pe USA `1457070151`.
   Dacă intrăm pe un cod și ieșim pe altul, stocul din SAGA se strică (unul crește, celălalt scade sub zero).
   **Întrebare urgentă pentru contabilă.**
@@ -220,7 +220,7 @@ Vercel → Deployments), îți spun ce pagină să deschizi și ce trebuie să v
    După ce criteriu (cantități, ponderi pe categorii, valoare estimată)?
 4. Adaosul, TVA-ul și prețul de vânzare de pe NIR rămân goale? Ce cotă TVA pe linii (0 de la persoană fizică)?
 5. Numerotarea: continuăm seria actuală (următorul după 896)? Se resetează anual? Serii diferite pe gestiuni?
-6. **MOTOR: 6K08 sau 1457070037? UȘĂ: 1457070039 sau 1457070151?** Trebuie același cod la intrare și la ieșire.
+6. ~~MOTOR~~ (decis: 1457070037). **UȘĂ: 1457070039 sau 1457070151?** Trebuie același cod la intrare și la ieșire.
    Și cele 7 articole care nu apar la facturi — să le adăugăm și la potrivirile facturilor?
 7. În XML-ul de intrare, codul articolului nostru merge în `CodArticolFurnizor` sau `CodArticolClient`?
 8. Ce pun la `FacturaNumar`: numărul contractului/procesului-verbal sau numărul NIR? Ce `FacturaTip`?
@@ -323,6 +323,15 @@ iar ceasul facturilor nu e atins.
 
 ## Nomenclatorul la 44 de articole — migrarea 63 (11 decembrie 2026, ramura `nir-saga`)
 
+**Prima rulare pe producție s-a oprit (corect, nimic schimbat)** la conflictele cu facturile (`saga_articole`):
+MOTOR = 1457070037 la facturi vs. 6K08 pe NIR, iar pe același cod denumirile SENZOR / FURTUN AUTO / ARMATURA (la
+19 + 2 + 2 categorii) vs. SENZORI / FURTUNE AUTO / ARMATURA BARA. **Deciziile proprietarului (11 dec. 2026):**
+variantele de denumire pe același cod se acceptă (facturile rămân neatinse, NIR-ul folosește denumirile din listă);
+**MOTOR = 1457070037 peste tot** — migrarea 63 schimbă codul rândului MOTOR (golește verificarea SAGA a lui), iar
+seed-ul migrării 61 din git are acum tot 1457070037 (re-rularea ei nu mai readuce un MOTOR 6K08). NIR-urile validate
+își păstrează codul copiat; ciornele iau codul nou la salvare. Rămâne deschisă UȘA (NIR USA AUTO 1457070039, facturi
+USA 1457070151) — garda n-o vede (denumiri și coduri diferite); întrebarea 6 pentru contabilă.
+
 Lista finală de la proprietar: cele 31 din migrarea 61 + **13 noi** — ARMATURA BARA 1457070034, BAIE ULEI 1457070115,
 CARENAJE ROTI CR0921, CHIULOASA 1457070087, CONTACT 1457070323, FURTUNE AUTO 1457070368, FUZETA AUTO 1457070324,
 JUG MOTOR 1457070112, PLANSA BORD 1457070064, PUNTE SPATE 1457070343, RACITOR GAZE 1457070168, RADIATOARE 1457070116,
@@ -336,13 +345,16 @@ Se oprește fără să schimbe nimic dacă un cod din listă e folosit de alt ar
 (10…440); unique pe `cod_saga` există din 61 (se adaugă doar dacă lipsește). Nu atinge funcții, triggere sau linii NIR.
 - Pre-verificare (doar citire): `scripts/pre-verifica-nir-nomenclator-44.sql` — un tabel cu fiecare articol în
   nomenclator și la facturi: ok / lipsă / inactiv / **COD DIFERIT** / **DENUMIRE DIFERITĂ** (problemele sus).
-  Așteptat: în „nomenclator NIR” 31 ok + 13 lipsă; nicio linie cu MAJUSCULE.
+  Așteptat: în „nomenclator NIR” 30 ok + 13 lipsă + MOTOR „se schimbă 6K08 → 1457070037”; la facturi „ok”,
+  „ok (variantă acceptată)” sau „lipsă”; nicio linie cu MAJUSCULE.
 - Rezultatul migrării: `44 | 44 | 0` (categorii total | active | coduri duplicate).
 - Verificare (tranzacție anulată): `scripts/verifica-nir-nomenclator-44.sql` → „REZULTAT OK: 44 categorii total |
   44 active | 0 coduri duplicate…” (în căsuța roșie, intenționat).
 - Anulare: `scripts/anuleaza-nir-nomenclator-44.sql` (șterge cele 13; refuză dacă vreunul e deja pe un NIR).
-- Testat în Docker (Postgres 17, imitația Supabase, migrările 47–50, 52, 61): 31 → 44, re-rulare fără dubluri,
-  verificarea OK, `verifica-nir.sql` tot OK după 63, ambele conflicte opresc migrarea, anularea → 31, re-rularea → 44.
+- Testat în Docker (Postgres 17, imitația Supabase, migrările 47–50, 52, 61, cu starea de pe producție: MOTOR 6K08,
+  facturile cu variantele și un NIR validat pe MOTOR): 31 → 44, MOTOR → 1457070037 (NIR-ul validat rămâne 6K08),
+  re-rulare fără dubluri, verificarea OK, 61 re-rulată după 63 nu dublează MOTOR, `verifica-nir.sql` OK, un cod cu
+  denumire cu totul alta și MOTOR cu alt cod la facturi opresc în continuare, anularea → 31; `verifica-nir-local.sh` OK.
 
 **Formularul NIR:** piesele apar în ordine alfabetică (sortare în pagină, `localeCompare` ro — valabilă și pentru
 articolele adăugate ulterior din nomenclator), cu căutarea existentă (denumire sau cod). Lista e pe ecran întreagă,

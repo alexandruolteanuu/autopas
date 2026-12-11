@@ -3,7 +3,9 @@
 --
 -- Șterge cele 13 articole adăugate de migrare. REFUZĂ dacă vreunul e deja folosit pe un NIR
 -- (liniile NIR îl țin cu ON DELETE RESTRICT; un NIR validat nu se schimbă). Cele 31 de la migrarea 61
--- rămân (ordinea alfabetică și activarea lor nu se dau înapoi — sunt inofensive). Fără `cascade`.
+-- rămân (ordinea alfabetică și activarea lor nu se dau înapoi — sunt inofensive). MOTOR rămâne 1457070037
+-- (decizia proprietarului; codul vechi 6K08 se pune înapoi doar cu mâna, din Admin → NIR-uri → Nomenclator).
+-- Fără `cascade`.
 -- Se rulează din Supabase → SQL Editor, de proprietar.
 -- ============================================================
 begin;

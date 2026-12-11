@@ -8,14 +8,21 @@
 --   · toate cele 44 devin active, cu U/M = BUC;
 --   · `ordine` = ordinea alfabetică a celor 44 (10, 20, … 440): așa apar în formularul NIR și în
 --     Admin → NIR-uri → Nomenclator;
---   · se asigură că pe `cod_saga` există constrângerea unique (o are din migrarea 61).
+--   · se asigură că pe `cod_saga` există constrângerea unique (o are din migrarea 61);
+--   · MOTOR: codul trece de la 6K08 (migrarea 61) la 1457070037 — același cod ca la facturi (decizia
+--     proprietarului, 11 dec. 2026: intrarea și ieșirea pe același articol SAGA). Verificarea SAGA a rândului
+--     se golește (era pentru vechiul cod). NIR-urile deja validate își păstrează codul copiat în ele;
+--     ciornele iau codul nou la următoarea salvare.
 --
--- SE OPREȘTE FĂRĂ SĂ SCHIMBE NIMIC dacă (în `saga_nomenclator` sau în `saga_articole` de la facturi):
---   · un cod din listă e deja folosit de un articol cu ALTĂ denumire;
---   · o denumire din listă are deja ALT cod.
+-- SE OPREȘTE FĂRĂ SĂ SCHIMBE NIMIC dacă:
+--   · în `saga_nomenclator`: un cod din listă e folosit de un articol cu ALTĂ denumire, sau o denumire
+--     din listă are ALT cod;
+--   · în `saga_articole` (facturi): o denumire din listă are ALT cod, sau un cod din listă are o denumire
+--     cu totul alta. Variantele de denumire pe ACELAȘI cod, acceptate de proprietar (11 dec. 2026), trec:
+--     SENZOR ≈ SENZORI, FURTUN AUTO ≈ FURTUNE AUTO, ARMATURA ≈ ARMATURA BARA (facturile rămân neatinse).
 -- Atunci se lămurește întâi cu proprietarul / contabila (vezi scripts/pre-verifica-nir-nomenclator-44.sql).
 --
--- Codurile sunt TEXT, exact cum le dă SAGA: fără „.0”/„.00”; CR0921 și 6K08 rămân așa.
+-- Codurile sunt TEXT, exact cum le dă SAGA: fără „.0”/„.00”; CR0921 rămâne așa.
 -- Nu atinge altceva: nicio funcție, niciun trigger, nicio linie de NIR.
 -- Depinde de: 61 (`saga_nomenclator`), 50 (`saga_articole`). Idempotentă.
 -- Pre-verificare: scripts/pre-verifica-nir-nomenclator-44.sql · Verificare: scripts/verifica-nir-nomenclator-44.sql
@@ -54,7 +61,7 @@ insert into nom44 (denumire, cod_saga, nou) values
   ('INJECTOARE',           '1457070062', false),
   ('JANTE',                '1457070136', false),
   ('JUG MOTOR',            '1457070112', true),
-  ('MOTOR',                '6K08',       false),
+  ('MOTOR',                '1457070037', false),   -- era 6K08 în migrarea 61
   ('OGLINDA',              '1457070063', false),
   ('PLANETARE',            '1457070240', false),
   ('PLANSA BORD',          '1457070064', true),
@@ -70,6 +77,19 @@ insert into nom44 (denumire, cod_saga, nou) values
   ('USA AUTO',             '1457070039', false),
   ('VENTILATOARE',         '1457070075', false),
   ('VOLANTA',              '1457070135', true);
+
+-- Variantele de denumire acceptate la facturi (același cod, altă scriere).
+drop table if exists pg_temp.nom44_variante;
+create temp table nom44_variante (denumire_facturi text primary key, denumire_lista text not null);
+insert into nom44_variante values
+  ('SENZOR', 'SENZORI'), ('FURTUN AUTO', 'FURTUNE AUTO'), ('ARMATURA', 'ARMATURA BARA');
+
+-- MOTOR: 6K08 → 1457070037 (înaintea gărzilor; dacă 1457070037 e deja al altui articol, nu se face,
+-- iar garda de mai jos oprește tot).
+update public.saga_nomenclator
+   set cod_saga = '1457070037', verificat_la = null, verificat_raspuns = null, actualizat_la = now()
+ where cod_saga = '6K08' and upper(regexp_replace(btrim(denumire), '\s+', ' ', 'g')) = 'MOTOR'
+   and not exists (select 1 from public.saga_nomenclator where cod_saga = '1457070037');
 
 -- Gărzile: orice conflict de cod sau de denumire oprește tot (Supabase anulează întreaga rulare).
 do $$
@@ -97,14 +117,18 @@ begin
     raise exception 'OPRIT — conflict în nomenclatorul NIR (saga_nomenclator), nimic schimbat: %', v_conflicte;
   end if;
 
-  -- Articolele de la facturi: același cod SAGA trebuie să aibă aceeași denumire.
+  -- Articolele de la facturi: aceeași denumire = același cod; același cod = aceeași denumire
+  -- (sau una din variantele acceptate).
   select string_agg(format('categoria %s: „%s” = %s, în listă „%s” = %s', a.categorie_id, a.denumire, a.cod_articol, l.denumire, l.cod_saga), '; ')
     into v_conflicte
     from public.saga_articole a
     join nom44 l on l.cod_saga = a.cod_articol
                  or l.denumire = upper(regexp_replace(btrim(a.denumire), '\s+', ' ', 'g'))
    where l.cod_saga <> a.cod_articol
-      or l.denumire <> upper(regexp_replace(btrim(a.denumire), '\s+', ' ', 'g'));
+      or (l.denumire <> upper(regexp_replace(btrim(a.denumire), '\s+', ' ', 'g'))
+          and not exists (select 1 from nom44_variante v
+                           where v.denumire_lista = l.denumire
+                             and v.denumire_facturi = upper(regexp_replace(btrim(a.denumire), '\s+', ' ', 'g'))));
   if v_conflicte is not null then
     raise exception 'OPRIT — conflict cu articolele de la facturi (saga_articole), nimic schimbat: %', v_conflicte;
   end if;
@@ -146,6 +170,7 @@ begin
 end $$;
 
 drop table if exists pg_temp.nom44;
+drop table if exists pg_temp.nom44_variante;
 
 select count(*) as categorii_total,
        count(*) filter (where activ) as active,

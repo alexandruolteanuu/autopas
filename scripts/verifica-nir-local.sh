@@ -61,8 +61,8 @@ ok "imitația Supabase + migrările 47–49 și 52"
 # 1. Migrarea 61, de două ori
 P < supabase/nir.sql > "$T/m1.out" 2>&1 || picat "migrarea 61: $(grep -m1 'ERROR' "$T/m1.out")"
 r=$(P -tA < supabase/nir.sql 2>&1) || picat "migrarea 61, a doua rulare (idempotență): $r"
-grep -q '^31|6K08|1457070118|t|t$' <<<"$r" || picat "verificarea finală a migrării 61: am „$r”, aștept 31|6K08|1457070118|t|t"
-ok "migrarea 61 rulată de două ori; verificarea finală 31 | 6K08 | 1457070118 | true | true"
+grep -q '^31|1457070037|1457070118|t|t$' <<<"$r" || picat "verificarea finală a migrării 61: am „$r”, aștept 31|1457070037|1457070118|t|t"
+ok "migrarea 61 rulată de două ori; verificarea finală 31 | 1457070037 | 1457070118 | true | true"
 
 # 2. Testul de producție
 r="$(P < scripts/verifica-nir.sql 2>&1)"
