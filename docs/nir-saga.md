@@ -338,7 +338,7 @@ JUG MOTOR 1457070112, PLANSA BORD 1457070064, PUNTE SPATE 1457070343, RACITOR GA
 VOLANTA 1457070135 (VOLANTA nu era marcată „nou” în cerere, dar nu era nici în cele 31). Toate BUC, active.
 `docs/nir-samples/nomenclator_categorii_saga.csv` are acum aceleași 44 de rânduri.
 
-**Migrarea 63 (`supabase/nir-nomenclator-44.sql`) — scrisă, NErulată.** Migrarea 61 rulase deja, deci seed-ul ei
+**Migrarea 63 (`supabase/nir-nomenclator-44.sql`) — scrisă, NErulată.** A doua încercare a căzut cu „nom44 does not exist” (tabela temporară nu supraviețuiește în SQL Editor); acum e UN singur bloc `do`, cu lista în el, și nu mai verifică facturile (deciziile de mai sus le-au lămurit). Migrarea 61 rulase deja, deci seed-ul ei
 NU s-a schimbat (re-rularea ar lăsa tot 31); cele noi intră cu `INSERT … ON CONFLICT (cod_saga) DO NOTHING`.
 Se oprește fără să schimbe nimic dacă un cod din listă e folosit de alt articol sau o denumire are alt cod — în
 `saga_nomenclator` SAU în `saga_articole` (facturi). Pune toate cele 44 active, BUC, `ordine` = ordinea alfabetică
