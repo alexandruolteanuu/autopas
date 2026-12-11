@@ -1,18 +1,19 @@
 # NIR (Notă de recepție și constatare de diferențe) + trimiterea în SAGA
 
 Planul aprobat de proprietar la 11 decembrie 2026, întrebările pentru contabilă și jurnalul pașilor.
-Se lucrează pe ramura `nir-saga`, **un pas o dată** (după fiecare pas: oprire, verificare, confirmare).
+Pașii 1–2 s-au făcut pe ramura `nir-saga`, un pas o dată. Din 11.12.2026 (decizia proprietarului): **tot restul
+direct pe `main`, cap-coadă, cu un singur push, și verificarea completă la final** (secțiunea „Verificarea finală”).
 
 ## Starea pe scurt
 
 | Pas | Ce | Stare |
 |---|---|---|
 | 1 | Migrarea 61 (`supabase/nir.sql`) + seed nomenclator + teste | **GATA — rulată pe producție la 11.12.2026** |
-| 2 | Paginile NIR în admin (fără SAGA) | **GATA în cod** (ramura `nir-saga`), de verificat în preview |
-| 3 | Pagina de tipărire | de făcut |
-| 4 | Maparea NIR → SAGA, previzualizarea XML, cardul „Saga — NIR”, migrarea 62 | de făcut (cere răspunsurile contabilei) |
-| 5 | Coada, reîncercările, idempotența, migrarea 63, proba cu contabila | de făcut |
-| 6 | Documentația de folosire | de făcut |
+| 2 | Paginile NIR în admin (fără SAGA) | **GATA** (pe `main`) |
+| 3 | Tipărirea | **GATA** (pe `main`) |
+| 4–5 | Maparea NIR → SAGA, previzualizarea XML, cardul „Saga — NIR”, coada, reîncercările, idempotența — **o singură migrare, 62** (în plan erau 62 + 63) | **GATA în cod** (pe `main`); **migrarea 62 scrisă, NErulată** |
+| — | Proba reală cu contabila (`importAutomat=false`) | după răspunsurile ei (întrebările de mai jos) |
+| 6 | Documentația de folosire | **GATA** (secțiunile de mai jos) |
 
 # Planul
 
@@ -289,3 +290,65 @@ Pasul 1 nu schimbă nimic vizibil în site sau în admin (doar tabele noi). Pagi
 4. „Șterge ciorna” → dispare din listă.
 5. Nomenclator: 31 de articole; coloana „La facturi” arată pe galben codurile nefolosite la facturi (MOTOR, USA AUTO…).
 
+
+## Pașii 3–6 — tipărirea, SAGA, jurnalul (11 decembrie 2026, direct pe `main`)
+
+**Migrarea 62 (`supabase/nir-saga.sql`) — scrisă, NErulată.** Una singură (în plan erau 62 + 63). Nu rescrie nicio
+funcție existentă: adaugă coloana `saga_trimiteri.nir_ids` (jurnalul comun SAGA), tabela `nir_incercari` (fiecare
+încercare, scrisă ÎNAINTE de apel), triggerul `nir_coada` (la validare, dacă „Saga — NIR” e Activă, NIR-ul intră în
+coadă), `nir_porneste_trimiterea` (butonul, doar admin), `nir_saga_ia` (lacătul, doar serverul), `nir_trezire` +
+`saga_ceas_nir()` + programul pg_cron `saga-coada-nir` (la minut, DOAR când un NIR e scadent; aceeași rută
+`/api/saga-coada` și același secret ca facturile). Codul merge și ÎNAINTE de 62: paginile spun „rulați migrarea 62”,
+iar ceasul facturilor nu e atins.
+
+**Codul:**
+- `lib/saga-nir.mjs` — **singurul loc al mapării** NIR → document de intrare SAGA (câmp cu câmp, în comentariu).
+  Alegerile nelămurite de documentație sunt setări, fără valoare ghicită: fără ele, NIR-ul nu pleacă (mesaj clar).
+- `lib/saga-api.mjs` — `importaNir`: același `POST /Import` ca facturile (o singură funcție internă `posteazaImport`),
+  deci aceeași cheie, același lacăt, aceeași rotire, același jurnal.
+- `lib/saga-nir-trimitere.mjs` — motorul `trimiteNir` (lacăt → verificări → încercarea scrisă → `/Import` → decizia).
+  `lib/saga.ts` → `depozitNir()` (scrie starea DOAR cât lacătul e al nostru) și `nirScadente()`.
+- `app/api/saga` → acțiunea `nir-trimite` (admin). `app/api/saga-coada` duce și NIR-urile, DUPĂ facturi, într-un
+  `try` separat (o problemă la NIR-uri nu oprește facturile).
+- Admin → Integrări → **„Saga — NIR”** (`settings.integrari.nir`): numărul trimis, unde merge codul, gestiunea, contul,
+  CNP-ul, tipul, cota TVA, importul automat. „Activă” = trimiterea automată la validare (OPRITĂ implicit; nu se
+  poate bifa fără cele două alegeri obligatorii).
+- Pagina NIR: **Tipărește** (tipizatul, A4 culcat, „Salvează ca PDF” din dialog), **Previzualizează XML-ul**
+  (descarcă exact fișierul care ar pleca; nu trimite nimic), panoul **SAGA** (stare, „Trimite în SAGA” / „Retrimite”,
+  încercările), reîmprospătare la 15 s cât e în coadă. `components/admin/NirSaga.tsx`.
+- `/admin/nir/jurnal` — NIR-urile cu eroare („Retrimite”) și din coadă + ultimele 100 de încercări.
+- Nomenclator: **„Verifică”** pe rând și **„Verifică toate în SAGA”** (GetArticol, doar citire, 3 s între apeluri;
+  rezultatul se notează în `verificat_la` / `verificat_raspuns`).
+
+## Cum se folosește
+
+1. **O singură dată:** Admin → NIR-uri → „Numărul următor” (ex. 897). Admin → Integrări → „Saga — NIR”: câmpurile
+   confirmate de contabilă, salvare FĂRĂ „Activă”.
+2. **Un NIR:** „+ NIR nou” → furnizorul, documentul, mașina (prețul vine singur) → „+ Setul standard” → cantitățile →
+   „pe bucăți” (sau prețuri scrise de mână) → „Salvează ciorna” → „Validează” (primește numărul; nu se mai modifică).
+3. **Tipărire:** „Tipărește” → semnături pe hârtie (sau „Salvează ca PDF”).
+4. **SAGA:** cu „Activă” bifată, NIR-ul pleacă singur în cel mult un minut; altfel „Trimite în SAGA”. Cu importul
+   nevalidat (implicit), contabila îl găsește în SAGA → Diverse → Import date și îl validează ea.
+5. **Corectură:** după validare, doar „Anulează NIR-ul…” cu motiv; dacă era deja în SAGA, contabila îl șterge și acolo.
+
+**Stările:** *ciornă* (se modifică, fără număr) → *validat* (are număr; netrimis sau în coadă) → *trimis în SAGA*
+(nu mai pleacă niciodată din aplicație) · *eroare SAGA* (mesajul SAGA pe pagină; după verificare → „Retrimite”) ·
+*anulat* (cu motiv; numărul rămâne folosit). **Reîncercări:** fără răspuns / 429 / 5xx / SAGA ocupat → după 1, 2, 5,
+10, 30 de minute; apoi eroare. Cheie lipsă / respinsă → eroare imediat („Legătura cu SAGA…”). **Idempotență:** numărul
+NIR e unic; `GUID_factura = NIR-<id>`; un „importat deja” de la SAGA după o încercare FĂRĂ răspuns = era al nostru
+(trimis); fără o asemenea încercare = eroare de verificat de om (**un NIR nu se renumerotează niciodată**).
+
+## Verificarea finală (proprietarul, după push)
+
+1. **SQL Editor:** `scripts/pre-verifica-nir-saga.sql` → 5 × true. Apoi `supabase/nir-saga.sql` → true | true | true | true.
+   Apoi `scripts/verifica-nir-saga.sql` → „REZULTAT OK: toate cele 19 verificări…” (apare ca eroare intenționat).
+2. **Admin → Integrări → Saga — NIR:** se vede lângă „Saga — facturare”; salvarea cu „Activă” fără alegeri → refuz.
+3. **Nomenclator → „Verifică” pe 1–2 rânduri** → „există: …” sau „NU există în SAGA” (doar citire).
+4. **Un NIR de probă**, doar după ce contabila a răspuns și știe de probă: validat → „Previzualizează XML-ul” (ea se uită
+   la fișier) → „Trimite în SAGA” (import NEVALIDAT) → starea „trimis în SAGA” → ea îl vede în Diverse → Import date și
+   îl șterge; în aplicație NIR-ul de probă se anulează cu motivul „probă SAGA”.
+5. **Abia apoi** bifa „Activă” în „Saga — NIR”.
+
+Teste fără bază / în Docker (rulate la scriere, toate OK): `node scripts/verifica-saga-nir.mjs` (36),
+`node scripts/verifica-saga-api.mjs` (109, neschimbat), `node scripts/verifica-saga-emitere-un-buton.mjs` (9),
+`node scripts/verifica-nir-calcul.mjs` (28), `scripts/verifica-nir-local.sh` (61 + 62, concurență, ceas, anulări).

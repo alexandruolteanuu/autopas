@@ -13,6 +13,10 @@
 //   · `confirma`            — „Marchează confirmată”, după verificarea în SAGA (admin, contabil);
 //   · `verifica-articol`    — un `GetArticol` pe codul dat, comparat cu denumirea / UM de la
 //                              noi (pasul 9; admin, contabil). DOAR citire.
+//   · `nir-trimite`         — „Trimite în SAGA” / „Retrimite” pe un NIR validat (docs/nir-saga.md,
+//                              migrarea 62; DOAR admin). Pornirea în bază (`nir_porneste_trimiterea`),
+//                              apoi motorul din lib/saga-nir-trimitere.mjs în buget de 40 s; ce nu
+//                              încape (timeout, 429) îl termină ceasul (/api/saga-coada).
 //
 // Cheia SAGA intră aici o singură dată, la salvare, și nu iese niciodată: niciun
 // răspuns nu o conține, iar folosirea și rotirea ei stau doar în lib/saga-api.mjs.
@@ -21,7 +25,8 @@
 // ============================================================
 import { NextResponse } from "next/server";
 import { esteAdmin, esteFacturare, sbCuToken } from "@/lib/supabase";
-import { clientSaga, stareSaga, depozitEmitere, confirmaFactura, EroareSaga } from "@/lib/saga";
+import { clientSaga, stareSaga, depozitEmitere, depozitNir, confirmaFactura, EroareSaga } from "@/lib/saga";
+import { trimiteNir } from "@/lib/saga-nir-trimitere.mjs";
 import { optiuniDinSetari } from "@/lib/saga-trimitere.mjs";
 import { lucreazaFactura, TIMEOUT_IMPORT_MS, BUGET_MS, MESAJ_LEGATURA } from "@/lib/saga-emitere.mjs";
 import { comparaArticol } from "@/lib/saga-api.mjs";
@@ -107,6 +112,26 @@ export async function POST(req: Request) {
       if (!r.exista) return NextResponse.json({ ok: true, cod, exista: false, mesaj: r.mesaj, rotita: r.rotita });
       const cmp = comparaArticol({ denumire: String(corp.denumire ?? ""), um: String(corp.um ?? "") }, r.articol);
       return NextResponse.json({ ok: true, cod, exista: true, articol: r.articol, ...cmp, rotita: r.rotita });
+    }
+
+    if (actiune === "nir-trimite") {
+      const start = Date.now();
+      const de = await esteAdmin(req);
+      if (!de) return nuAi("să trimiți NIR-uri în SAGA (doar administratorul)");
+      const id = Number(corp.nir_id);
+      if (!Number.isInteger(id) || id <= 0) return NextResponse.json({ ok: false, eroare: "NIR-ul lipsește din cerere." }, { status: 400 });
+      // Legătura se verifică înainte: fără cheie nu pornește nimic.
+      const { client } = await clientSaga({ timeoutMs: TIMEOUT_IMPORT_MS });
+      const { cheie } = await stareSaga();
+      if (!cheie.setata || cheie.blocata_la) return NextResponse.json({ ok: false, eroare: MESAJ_LEGATURA });
+      const sb = sbCuToken(req);
+      if (!sb) return nuAi("să trimiți NIR-uri în SAGA");
+      const { data, error } = await sb.rpc("nir_porneste_trimiterea", { p_id: id });
+      if (error) return NextResponse.json({ ok: false, eroare: /nir_porneste_trimiterea/.test(error.message)
+        ? "Trimiterea NIR-urilor nu e pornită în baza de date: rulați migrarea 62 (supabase/nir-saga.sql)." : error.message });
+      const p = data as { token: string };
+      const r = await trimiteNir({ id, token: p.token, client, depozit: depozitNir(), de, pana: start + BUGET_MS });
+      return NextResponse.json({ ok: true, ...r });
     }
 
     if (actiune === "confirma") {

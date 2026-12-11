@@ -73,6 +73,7 @@ export default function ListaNir() {
         <div><div className="dim">Administrare</div><h1 className="font-disp font-bold text-2xl mt-1">NIR-uri</h1>
           <p className="text-sm text-mut mt-1">Notele de recepție și constatare de diferențe: piesele intrate în gestiune din mașinile dezmembrate.</p></div>
         <div className="flex flex-wrap gap-2">
+          <Link href="/admin/nir/jurnal" className="rounded-xl border-2 border-line px-4 py-2 text-sm font-semibold hover:border-acc">Jurnal SAGA</Link>
           <Link href="/admin/nir/nomenclator" className="rounded-xl border-2 border-line px-4 py-2 text-sm font-semibold hover:border-acc">Nomenclator SAGA</Link>
           <Link href="/admin/nir/nou" className="btn-acc !py-2 !px-4 text-sm">+ NIR nou</Link>
         </div>

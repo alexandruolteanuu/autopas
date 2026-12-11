@@ -32,6 +32,15 @@ const INTEGRARI: Integrare[] = [
     pasi: ["Comanda → „Emite factura”", "Factura → „Trimite în SAGA”",
            "În SAGA: Diverse → Import date → verifici și validezi; apoi e-Factura din SAGA",
            "Înapoi în admin: „Marchează confirmată”"] },
+  // NIR-urile (docs/nir-saga.md): aceeași legătură SAGA (cheie, lacăt, jurnal) ca facturile —
+  // aici doar alegerile pentru documentul de intrare. „Activă” = trimiterea AUTOMATĂ la validare.
+  { id: "saga_nir", nume: "Saga — NIR", grup: "Facturare", stare: "pregatit",
+    rezumat: "NIR-urile validate pleacă în SAGA ca documente de intrare (Intrări).",
+    desc: "Folosește aceeași legătură SAGA ca facturile (cheia, „Testează conexiunea” și jurnalul din cardul „Saga — facturare”). API-ul SAGA nu are un document „NIR”: NIR-ul pleacă ca document de INTRARE, din care SAGA face recepția. Alegerile de mai jos le confirmă contabila. „Activă” = NIR-ul pleacă singur la validare (în fundal, în cel mult un minut); oprită = se trimite cu butonul din pagina NIR-ului.",
+    pasi: ["Contabila răspunde la întrebările din docs/nir-saga.md (numărul trimis, codul articolului, gestiunea, contul, CNP-ul)",
+           "Completezi câmpurile de mai jos și salvezi (fără „Activă”)",
+           "Proba: un NIR validat → „Previzualizează XML” → contabila îl verifică; apoi „Trimite în SAGA” cu importul NEVALIDAT; ea îl vede în Diverse → Import date și îl șterge",
+           "Abia după probă: bifezi „Activă”, ca NIR-urile să plece singure la validare"] },
   { id: "efactura", nume: "e-Factura ANAF (SPV)", grup: "Facturare", stare: "activ",
     rezumat: "Se trimite din SAGA, după validare — din admin nu pleacă nimic la ANAF.",
     desc: "Facturile ajung în e-Factura din SAGA, după ce le validezi acolo. Așa nu pleacă nicio factură de două ori.",
@@ -134,6 +143,17 @@ const CAMPURI: Record<string, { k: string; l: string; tip?: string; avansat?: bo
     // Text da/nu, NU bifă — bifele de aici pornesc bifate când valoarea lipsește.
     { k: "import_automat", l: "Import automat în SAGA: da / nu (gol = nu — factura se validează de mână în SAGA)", avansat: true },
   ],
+  // NIR → SAGA (lib/saga-nir.mjs — singurul loc unde se folosesc). Text cu listă închisă, verificat la salvare.
+  "Saga — NIR": [
+    { k: "numar_document", l: "Numărul trimis în SAGA: nir (numărul NIR) / document (nr. contractului sau procesului-verbal)" },
+    { k: "cod_articol", l: "Unde merge codul articolului: furnizor (CodArticolFurnizor) / client (CodArticolClient)" },
+    { k: "gestiune", l: "Gestiunea din SAGA, pe fiecare linie (gol = nu se trimite)" },
+    { k: "cont", l: "Contul contabil pe linii, ex. 371 (gol = nu se trimite)" },
+    { k: "cif_furnizor_pf", l: "Furnizor persoană fizică — la codul fiscal: cnp / gol / treisprezece_zerouri (gol = cnp)", avansat: true },
+    { k: "tip_document", l: "Tipul documentului (FacturaTip): gol = factură / A = aviz", avansat: true },
+    { k: "proc_tva", l: "Cota TVA pe liniile NIR, în procente (gol = 0)", avansat: true },
+    { k: "import_automat", l: "Import automat în SAGA: da / nu (gol = nu — contabila validează în Diverse → Import date)", avansat: true },
+  ],
   "FAN Courier (SelfAWB)": [{ k: "client_id", l: "Client ID" }, { k: "user", l: "Utilizator selfawb.ro" }, { k: "parola", l: "Parolă selfawb.ro", tip: "password" },
     // Bifă: nesalvată încă înseamnă „da" (vezi `configFan` din lib/fancourier.ts).
     { k: "ramburs_cont", l: "Rambursul intră în contul bancar (serviciul Cont Colector). Debifat = ramburs în plic.", tip: "bifa" }],
@@ -181,7 +201,7 @@ const CAMPURI: Record<string, { k: string; l: string; tip?: string; avansat?: bo
                  { k: "catalog_id", l: "ID catalog (doar pentru evidență)" }],
 };
 const CHEI: Record<string, string> = {
-  "WhatsApp Business": "whatsapp", "Saga — facturare": "saga", "FAN Courier (SelfAWB)": "fancourier",
+  "WhatsApp Business": "whatsapp", "Saga — facturare": "saga", "Saga — NIR": "nir", "FAN Courier (SelfAWB)": "fancourier",
   "FAN Courier — retururi": "fancourier_retur",
   "Plată cu cardul (Netopia / Stripe)": "netopia", "Google Analytics 4": "ga4", "E-mail automat (Brevo)": "email",
   "Google Merchant Center": "merchant", "Google Ads": "google_ads",
@@ -664,6 +684,25 @@ export default function Integrari() {
         return regim === "marja" || regim === "marjă"
           ? "Regimul „marjă” nu e implementat. Lasă gol sau scrie „normal”."
           : `Regimul TVA „${valori.regim_tva}” nu e cunoscut. Lasă gol sau scrie „normal”.`;
+    }
+    // NIR: aceleași liste închise ca lib/saga-nir.mjs; trimiterea automată cere alegerile obligatorii.
+    if (cheie === "nir") {
+      const inchise: [string, string[]][] = [
+        ["numar_document", ["nir", "document"]], ["cod_articol", ["furnizor", "client"]],
+        ["cif_furnizor_pf", ["cnp", "gol", "treisprezece_zerouri"]], ["tip_document", ["A"]], ["import_automat", ["da", "nu"]],
+      ];
+      for (const [k, permise] of inchise) {
+        const v = String(valori[k] ?? "").trim();
+        valori[k] = k === "tip_document" ? v.toUpperCase() : v;
+        if (valori[k] !== "" && !permise.includes(valori[k])) return `„${v}” nu e o valoare permisă pentru ${k}. Variante: ${permise.join(" / ")} (sau gol).`;
+      }
+      const proc = String(valori.proc_tva ?? "").trim().replace(",", ".").replace("%", "");
+      valori.proc_tva = proc;
+      if (proc !== "" && !/^\d{1,2}(\.\d+)?$/.test(proc)) return `Cota TVA pentru NIR („${proc}”) nu e validă: un număr între 0 și 99, sau gol.`;
+      valori.gestiune = String(valori.gestiune ?? "").trim();
+      valori.cont = String(valori.cont ?? "").trim();
+      if (valori.activ === true && (!valori.numar_document || !valori.cod_articol))
+        return "Trimiterea automată („Activă”) cere întâi „Numărul trimis în SAGA” și „Unde merge codul articolului” (le confirmă contabila).";
     }
     return null;
   }

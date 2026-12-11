@@ -14,6 +14,7 @@ import { sbBrowser, citesteTot } from "@/lib/supabase";
 import { valoareBani, totalBani, diferentaCantitate, repartizeaza, cantitate, pret, citesteZecimal, TIPURI_DOCUMENT }
   from "@/lib/nir-calcul.mjs";
 import { EtichetaStareNir, leiBani, type StareNir } from "@/components/admin/NirStare";
+import { PanouSagaNir, tiparesteNir, descarcaXmlNir, type NirComplet } from "@/components/admin/NirSaga";
 
 type Articol = { id: number; denumire: string; cod_saga: string; um: string; activ: boolean; ordine: number };
 type Vehicul = { id: number; nume: string; cost_achizitie: number | null };
@@ -52,6 +53,7 @@ export default function PaginaNir() {
   const [msg, setMsg] = useState<{ tip: "ok" | "eroare"; text: string } | null>(null);
   const [cautArticol, setCautArticol] = useState("");
   const [modificat, setModificat] = useState(false);
+  const [brut, setBrut] = useState<NirComplet | null>(null);     // rândul din bază, pentru tipar / XML / SAGA
   const sus = useRef<HTMLDivElement>(null);
 
   const editabil = nou || stare?.status === "draft";
@@ -86,10 +88,19 @@ export default function PaginaNir() {
     setStare({ status: n.status, numar: n.numar, total: Number(n.total), motiv_anulare: n.motiv_anulare,
       saga_eroare: n.saga_eroare, validat_la: n.validat_la, anulat_la: n.anulat_la });
     setIstoric((h ?? []) as Istoric[]);
+    setBrut({ ...(n as any), linii: (l ?? []) as any[] });
     setModificat(false);
     setIncarcat(true);
   }, [id, nou]);
   useEffect(() => { incarca(); }, [incarca]);
+
+  // Cât NIR-ul e în coadă spre SAGA, starea se reîmprospătează singură (la 15 s).
+  const inCoada = brut?.status === "validat" && Boolean(brut?.saga_reincearca_la);
+  useEffect(() => {
+    if (!inCoada) return;
+    const t = setInterval(() => { incarca(); }, 15_000);
+    return () => clearInterval(t);
+  }, [inCoada, incarca]);
 
   // Avertizare la închiderea paginii cu modificări nesalvate.
   useEffect(() => {
@@ -417,8 +428,19 @@ export default function PaginaNir() {
         ) : stare?.status !== "anulat" ? (
           <button onClick={anuleaza} disabled={lucreaza} className="rounded-xl border-2 border-red-300 text-red-800 px-4 py-2.5 text-sm font-semibold hover:bg-red-50 disabled:opacity-50">Anulează NIR-ul…</button>
         ) : null}
+        {brut && !modificat && (
+          <button onClick={() => tiparesteNir(brut)} className="rounded-xl border-2 border-line bg-white px-4 py-2.5 text-sm font-semibold hover:border-acc">Tipărește</button>
+        )}
+        {brut && brut.status !== "draft" && brut.status !== "anulat" && (
+          <button onClick={async () => { const e = await descarcaXmlNir(brut); if (e) setMsg({ tip: "eroare", text: `XML-ul nu se poate construi: ${e}` }); }}
+            className="rounded-xl border-2 border-line bg-white px-4 py-2.5 text-sm font-semibold hover:border-acc"
+            title="Descarcă exact fișierul care ar pleca în SAGA. Nu trimite nimic.">Previzualizează XML-ul</button>
+        )}
         {modificat && <span className="self-center text-xs text-amber-800 font-semibold">Modificări nesalvate</span>}
       </div>
+
+      {/* ===== SAGA ===== */}
+      {brut && brut.status !== "draft" && brut.status !== "anulat" && <PanouSagaNir n={brut} laSchimbare={incarca} />}
 
       {/* ===== ISTORICUL ===== */}
       {istoric.length > 0 && (

@@ -87,11 +87,12 @@ Rulare manuală în Supabase, o singură dată fiecare, în ordine:
 48. `saga-export.sql` -> 49. `saga-facturi.sql` -> 50. `saga-articole.sql` -> 51. `saga-emitere.sql` ->
 52. `saga-api.sql` -> 53. `saga-stornare.sql` -> 54. `saga-refacturare.sql` -> 55. `comenzi-sterse.sql` ->
 56. `olx-conexiune.sql` -> 57. `olx-anunturi.sql` -> 58. `olx-coada.sql` -> 59. `olx-coada-ceas.sql` ->
-60. `saga-emitere-un-buton.sql` -> 61. `nir.sql`
+60. `saga-emitere-un-buton.sql` -> 61. `nir.sql` -> 62. `nir-saga.sql`
 
-- Idempotente (se pot re-rula oricând): 6, 7, 9–61. NU sunt idempotente: 1–5, 8.
+- Idempotente (se pot re-rula oricând): 6, 7, 9–62. NU sunt idempotente: 1–5, 8.
 - **Aplicate pe producție: 1–45, 47–58, 60 și 61.** **46 e scrisă, NErulată** (AWB de retur; așteaptă
-  contul ocazional FAN). **59 e scrisă, NErulată** (ceasul pg_cron al cozii OLX).
+  contul ocazional FAN). **59 e scrisă, NErulată** (ceasul pg_cron al cozii OLX). **62 e scrisă, NErulată**
+  (NIR → SAGA: coada, încercările, ceasul `saga-coada-nir`).
 - Detaliile fiecăreia: **`docs/migrari.md`**.
 
 Reguli pentru migrări noi:
@@ -174,10 +175,13 @@ Reguli pentru migrări noi:
   `lib/saga-api.mjs`). „Emite factura" emite și trimite automat; greșelile se corectează prin storno.
   După o factură emisă MANUAL în SAGA se actualizează numărul următor în Facturi → Setări serie.
   Planul și starea: `docs/saga-plan.md`.
-- **NIR** (în lucru pe ramura `nir-saga`, planul și jurnalul: `docs/nir-saga.md`): doar adminul îl face; numărul se dă la
+- **NIR** (planul, folosirea și jurnalul: `docs/nir-saga.md`): doar adminul îl face; numărul se dă la
   VALIDARE (`nir_serie`, fără goluri); după validare nu se mai modifică (paznic în bază), doar se anulează cu motiv.
   Articolele vin din `saga_nomenclator` (codul SAGA e TEXT), nu din `saga_articole` (aceea e pentru facturi).
   Trimiterea în SAGA trece prin ACELAȘI client (`lib/saga-api.mjs`: aceeași cheie, lacăt, rotire, jurnal).
+  NIR-ul pleacă ca document de INTRARE (API-ul n-are „NIR”); maparea stă DOAR în `lib/saga-nir.mjs`, alegerile
+  nelămurite sunt setări („Saga — NIR”), nu ghicite. Motorul: `lib/saga-nir-trimitere.mjs`; un NIR nu se
+  renumerotează niciodată automat; trimiterea automată („Activă”) e OPRITĂ până la proba cu contabila.
 
 ## Culorile site-ului
 Identitate „Atelier, galben industrial" (#F2B705), două teme: „Luminos" (implicită) și „Întunecat".

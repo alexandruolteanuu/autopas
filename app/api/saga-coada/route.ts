@@ -8,10 +8,16 @@
 //
 // Nicio regulă aici: fiecare factură trece prin același motor ca butonul
 // (lib/saga-emitere.mjs), pe rând, cât încape în buget.
+//
+// NIR-URILE (docs/nir-saga.md, migrarea 62): același lucrător le duce și pe ele, DUPĂ facturi,
+// prin lib/saga-nir-trimitere.mjs — un singur lucrător SAGA, deci niciodată două apeluri în
+// paralel. Le trezește ceasul lor (`saga_ceas_nir`), cu același secret. O eroare la NIR-uri
+// nu oprește facturile (și invers).
 // ============================================================
 import { NextResponse } from "next/server";
 import { timingSafeEqual } from "node:crypto";
-import { clientSaga, depozitEmitere, facturiScadente, secretCeas } from "@/lib/saga";
+import { clientSaga, depozitEmitere, depozitNir, facturiScadente, nirScadente, secretCeas } from "@/lib/saga";
+import { trimiteNir } from "@/lib/saga-nir-trimitere.mjs";
 import { lucreazaFactura, TIMEOUT_IMPORT_MS, BUGET_MS } from "@/lib/saga-emitere.mjs";
 
 export const runtime = "nodejs";
@@ -31,15 +37,33 @@ export async function POST(req: Request) {
       return NextResponse.json({ ok: false, eroare: "Neautorizat." }, { status: 401 });
 
     const ids = await facturiScadente();
-    if (!ids.length) return NextResponse.json({ ok: true, facute: 0 });
+    // Tabela / coloanele NIR lipsesc dacă migrările 61–62 nu sunt rulate: atunci doar facturile.
+    const nirIds = await nirScadente().catch(() => [] as number[]);
+    if (!ids.length && !nirIds.length) return NextResponse.json({ ok: true, facute: 0 });
     const { client, setariSaga } = await clientSaga({ timeoutMs: TIMEOUT_IMPORT_MS });
-    const depozit = depozitEmitere();
-    const rezultate = [];
-    for (const id of ids) {
-      if (Date.now() + TIMEOUT_IMPORT_MS + 2_000 > start + BUGET_MS) break;
-      rezultate.push(await lucreazaFactura({ id, client, depozit, setariSaga, pana: start + BUGET_MS }));
+    const rezultate: { id: number; stare: string; tip: string }[] = [];
+    const mai = () => Date.now() + TIMEOUT_IMPORT_MS + 2_000 <= start + BUGET_MS;
+    if (ids.length) {
+      const depozit = depozitEmitere();
+      for (const id of ids) {
+        if (!mai()) break;
+        const r = await lucreazaFactura({ id, client, depozit, setariSaga, pana: start + BUGET_MS });
+        rezultate.push({ id: r.id, stare: r.stare, tip: "factura" });
+      }
     }
-    return NextResponse.json({ ok: true, facute: rezultate.length, rezultate: rezultate.map((r) => ({ id: r.id, stare: r.stare })) });
+    if (nirIds.length) {
+      try {
+        const depozit = depozitNir();
+        for (const id of nirIds) {
+          if (!mai()) break;
+          const r = await trimiteNir({ id, client, depozit, pana: start + BUGET_MS });
+          rezultate.push({ id: r.id, stare: r.stare, tip: "nir" });
+        }
+      } catch (e) {
+        rezultate.push({ id: 0, stare: `eroare NIR: ${(e as Error)?.message ?? e}`, tip: "nir" });
+      }
+    }
+    return NextResponse.json({ ok: true, facute: rezultate.length, rezultate });
   } catch (e) {
     return NextResponse.json({ ok: false, eroare: (e as Error)?.message ?? String(e) }, { status: 500 });
   }

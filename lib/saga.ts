@@ -180,3 +180,59 @@ export async function confirmaFactura(id: number, de: string) {
     throw new EroareSaga("Factura nu e „trimisă” sau „de verificat” (poate a fost confirmată deja). Reîncarcă pagina.", { cod: "stare" });
   return rand[0] as { id: number; serie: string; numar: number };
 }
+
+// ------------------------------------------------------------
+// NIR-URILE (docs/nir-saga.md, migrarea 62): depozitul pentru lib/saga-nir-trimitere.mjs.
+// Starea o scrie DOAR serverul (cheia de serviciu), doar cât lacătul (`saga_lacat_de`) e al
+// nostru; paznicul `nir_pazeste` (migrarea 61) lasă să se schimbe numai coloanele de stare.
+// ------------------------------------------------------------
+export function depozitNir() {
+  const sb = admin();
+  return {
+    ia: async (id: number, token: string | null) =>
+      ((await cere(sb.rpc("nir_saga_ia", { p_id: id, p_token: token }), "lacătul NIR-ului")) as string | null) ?? null,
+    citesteNir: async (id: number) => {
+      const n = await cere(sb.from("nir").select("*").eq("id", id).maybeSingle(), "NIR-ul");
+      if (!n) return null;
+      const linii = await cere(sb.from("nir_linii").select("*").eq("nir_id", id).order("nr_crt"), "liniile NIR-ului");
+      return { ...(n as any), linii: linii ?? [] };
+    },
+    setari: async () => {
+      const [i, f] = await Promise.all([
+        cere(sb.from("settings").select("valoare").eq("cheie", "integrari").maybeSingle(), "setări"),
+        cere(sb.from("settings").select("valoare").eq("cheie", "firma").maybeSingle(), "date firmă"),
+      ]);
+      return { nir: (i as any)?.valoare?.nir ?? {}, saga: (i as any)?.valoare?.saga ?? {}, firma: (f as any)?.valoare ?? {} };
+    },
+    incepeIncercare: async (r: { nir_id: number; numar: number; fisier: string; xml: string; de: string | null }) => {
+      const rand = await cere(sb.from("nir_incercari").insert(r).select("id").single(), "jurnalul încercărilor NIR");
+      return (rand as any).id as number;
+    },
+    // Dacă scrierea rezultatului pică, rândul rămâne „in_curs” = fără răspuns (varianta sigură).
+    terminaIncercare: async (id: number, c: Record<string, unknown>) => {
+      try {
+        await cere(sb.from("nir_incercari").update({ ...c, raspuns: c.raspuns ? String(c.raspuns).slice(0, 20_000) : null,
+          terminata_la: new Date().toISOString() }).eq("id", id), "jurnalul încercărilor NIR");
+      } catch { /* vezi mai sus */ }
+    },
+    areFaraRaspuns: async (nirId: number, exceptId: number) => {
+      const r = await cere(sb.from("nir_incercari").select("id").eq("nir_id", nirId)
+        .in("stare", ["in_curs", "fara_raspuns"]).neq("id", exceptId).limit(1), "jurnalul încercărilor NIR");
+      return Array.isArray(r) && r.length > 0;
+    },
+    seteaza: async (id: number, token: string, campuri: Record<string, unknown>) => {
+      const rand = await cere(sb.from("nir").update(campuri).eq("id", id).eq("saga_lacat_de", token).select("id"), "starea NIR-ului");
+      if (!Array.isArray(rand) || rand.length !== 1) throw new EroareSaga(`Starea NIR-ului ${id} nu s-a putut scrie (lacătul a expirat?).`, { cod: "baza" });
+    },
+  };
+}
+
+/** NIR-urile pe care le are de dus ceasul: validate, în coadă, libere și scadente. */
+export async function nirScadente(): Promise<number[]> {
+  const sb = admin();
+  const r = await cere(sb.from("nir").select("id,saga_lacat_pana,saga_reincearca_la").eq("status", "validat")
+    .not("saga_reincearca_la", "is", null).order("id").limit(50), "NIR-urile de trimis");
+  const acum = Date.now();
+  const liber = (x: any) => (!x.saga_lacat_pana || Date.parse(x.saga_lacat_pana) < acum) && Date.parse(x.saga_reincearca_la) <= acum;
+  return ((r as any[]) ?? []).filter(liber).map((x) => Number(x.id));
+}
