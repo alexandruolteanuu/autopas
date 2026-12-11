@@ -34,6 +34,8 @@ const MENIU = [
   { href: "/admin/expedieri", t: "Expedieri (AWB)", ic: "⇥", roluri: ["admin", "operator"] },
   { href: "/admin/clienti", t: "Clienți", ic: "☺", roluri: ["admin", "operator"] },
   { href: "/admin/facturi", t: "Facturi", ic: "▤", roluri: ["admin", "contabil"] },
+  // NIR-urile (docs/nir-saga.md): doar adminul le face.
+  { href: "/admin/nir", t: "NIR-uri", ic: "▧", roluri: ["admin"] },
   { href: "/admin/rapoarte", t: "Rapoarte", ic: "◫", roluri: ["admin"] },
   { href: "/admin/feed", t: "Feed și export", ic: "⇪", roluri: ["admin", "operator"] },
   { href: "/admin/marketing", t: "Marketing", ic: "✦", roluri: ["admin"] },

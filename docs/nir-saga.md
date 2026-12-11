@@ -8,7 +8,7 @@ Se lucrează pe ramura `nir-saga`, **un pas o dată** (după fiecare pas: oprire
 | Pas | Ce | Stare |
 |---|---|---|
 | 1 | Migrarea 61 (`supabase/nir.sql`) + seed nomenclator + teste | **GATA — rulată pe producție la 11.12.2026** |
-| 2 | Paginile NIR în admin (fără SAGA) | de făcut |
+| 2 | Paginile NIR în admin (fără SAGA) | **GATA în cod** (ramura `nir-saga`), de verificat în preview |
 | 3 | Pagina de tipărire | de făcut |
 | 4 | Maparea NIR → SAGA, previzualizarea XML, cardul „Saga — NIR”, migrarea 62 | de făcut (cere răspunsurile contabilei) |
 | 5 | Coada, reîncercările, idempotența, migrarea 63, proba cu contabila | de făcut |
@@ -259,3 +259,33 @@ simultan → un singur număr, garda anulării, anularea + re-rularea. Pre-verif
 niciun profil cu rolul contabil, deci proba contabilului s-a sărit). Numărul de probă 1000000 = nu exista niciun NIR.
 
 Pasul 1 nu schimbă nimic vizibil în site sau în admin (doar tabele noi). Paginile vin la pasul 2.
+
+## Pasul 2 — paginile NIR în admin (11 decembrie 2026)
+
+**Ce s-a făcut** (nicio migrare nouă — folosește doar ce a adus 61):
+- Meniu: „NIR-uri” (doar rolul admin), în `app/admin/layout.tsx`.
+- `/admin/nir` (`app/admin/nir/page.tsx`): lista cu filtre (perioadă, stare, căutare după număr / furnizor / mașină),
+  starea colorată, „Nu există NIR-uri încă”, și caseta **„Numărul următor”** (`nir_seteaza_serie`) — fără el
+  validarea se oprește cu mesaj. (În plan numărul stătea în cardul din Integrări; l-am pus aici, lângă NIR-uri,
+  fiindcă e nevoie de el de la primul NIR validat, înaintea pasului 4.)
+- `/admin/nir/nou` și `/admin/nir/<id>` (`app/admin/nir/[id]/page.tsx`): antetul, mașina (aleasă din „Mașini la
+  dezmembrat” → descrierea și prețul se completează singure), liniile (căutare în nomenclator + „Setul standard de
+  dezmembrare”), diferențele de cantitate, valoarea și totalul pe loc, **împărțirea prețului mașinii** „pe bucăți” sau
+  „după valorile scrise” (avertisment galben dacă totalul ≠ prețul, fără blocare), comisia, „primit în gestiune”.
+  Butoane: Salvează ciorna / Validează (cu confirmare) / Șterge ciorna / Anulează (cu motiv). Istoricul jos.
+  Liniile fără cantitate nu se salvează (mesaj). Avertizare la închiderea paginii cu modificări nesalvate.
+- `/admin/nir/nomenclator` (`app/admin/nir/nomenclator/page.tsx`): adăugare / modificare / ștergere (refuzată cu
+  mesaj dacă articolul e pe un NIR → se dezactivează). Coloana **„La facturi”** arată dacă același cod e folosit și la
+  vânzare (Facturi → Articole SAGA sau articolul implicit) — așa se văd pe ecran MOTOR / USA AUTO (întrebarea 6).
+- `lib/nir-calcul.mjs`: calculele în bani întregi (BigInt), aceeași rotunjire ca baza; testat cu
+  `node scripts/verifica-nir-calcul.mjs` (28 de verificări, REZULTAT OK). `components/admin/NirStare.tsx`: eticheta stării.
+
+**Cum se verifică în preview** (atenție: preview-ul lucrează pe baza de PRODUCȚIE):
+1. Admin → NIR-uri: lista goală („Nu există NIR-uri încă”) și caseta galbenă „Numărul NIR de start nu e setat”.
+2. „+ NIR nou” → furnizor, „+ Setul standard de dezmembrare”, cantități pe 2–3 linii, preț mașină 3700 → „pe bucăți”
+   → totalul devine 3.700,00 lei → „Salvează ciorna” → adresa devine /admin/nir/<id>; apare în listă ca „ciornă #id”.
+3. „Validează” FĂRĂ număr setat → refuz clar („Numărul NIR de start nu e setat”). **Nu setați numărul și nu validați
+   NIR-uri de probă**: un NIR validat își păstrează numărul pentru totdeauna (se poate doar anula).
+4. „Șterge ciorna” → dispare din listă.
+5. Nomenclator: 31 de articole; coloana „La facturi” arată pe galben codurile nefolosite la facturi (MOTOR, USA AUTO…).
+
