@@ -14,7 +14,8 @@
 import { NextResponse } from "next/server";
 import { createClient } from "@supabase/supabase-js";
 import { esteEchipa, sbAdmin } from "@/lib/supabase";
-import { genereazaAwb, etichetaAwb, stergeAwb, verificaConexiunea, tarifTransport, EroareFan, areDimensiuni } from "@/lib/fancourier";
+import { etichetaAwb, stergeAwb, verificaConexiunea, tarifTransport, EroareFan } from "@/lib/fancourier";
+import { citesteColet, genereazaAwbComanda, nr, dim, dimensiuniPartiale } from "@/lib/awb-comanda";
 
 export const dynamic = "force-dynamic";
 
@@ -33,16 +34,6 @@ async function autor(req: Request) {
 const eroare = (e: unknown) => NextResponse.json({
   ok: false, eroare: e instanceof EroareFan ? e.message : `Eroare la legătura cu FAN Courier: ${(e as Error)?.message ?? e}`,
 });
-
-/** Un număr din formular: virgula românească acceptată, gol = NaN. */
-const nr = (v: unknown) => Number(String(v ?? "").replace(",", ".").trim() || NaN);
-/** O dimensiune a coletului: centimetri întregi, sau `null` dacă e goală (opțională). */
-const dim = (v: unknown) => { const n = Math.round(nr(v)); return n >= 1 ? n : null; };
-/** Unele dimensiuni scrise, altele nu — probabil o greșeală de tastare, nu o alegere. */
-const dimensiuniPartiale = (c: { lungime: number | null; latime: number | null; inaltime: number | null }) => {
-  const n = [c.lungime, c.latime, c.inaltime].filter((x) => x !== null).length;
-  return n > 0 && n < 3;
-};
 
 export async function POST(req: Request) {
   if (!(await esteEchipa(req))) return nuAi();
@@ -136,58 +127,12 @@ export async function POST(req: Request) {
 
     if (body.actiune !== "genereaza") return NextResponse.json({ ok: false, eroare: "Acțiune necunoscută." }, { status: 400 });
 
-    // ---------- verificările de dinainte ----------
-    if (o.awb) return NextResponse.json({ ok: false, eroare: `Comanda are deja AWB-ul ${o.awb}. Șterge-l întâi dacă vrei altul.` });
-    if (o.status === "anulata") return NextResponse.json({ ok: false, eroare: "Comanda e anulată." });
-    // Decizia din 7 august 2026: fără transport stabilit, rambursul de pe AWB ar
-    // fi altă sumă decât cea acceptată de client la telefon.
-    if (!o.livrare_stabilit_la) return NextResponse.json({ ok: false, eroare: "Stabilește întâi costul livrării și confirmă-l cu clientul." });
-
-    const c = body.colet ?? {};
-    const colet = {
-      colete: Math.round(nr(c.colete)), greutate: nr(c.greutate),
-      lungime: dim(c.lungime), latime: dim(c.latime), inaltime: dim(c.inaltime),
-      ramburs: nr(c.ramburs), continut: String(c.continut ?? "").trim(), observatii: String(c.observatii ?? "").trim(),
-      referinta: o.numar as string,
-    };
-    const lipsa: string[] = [];
-    if (!(colet.colete >= 1)) lipsa.push("numărul de colete");
-    if (!(colet.greutate > 0)) lipsa.push("greutatea");
-    // Dimensiunile sunt opționale (16 septembrie 2026), dar ori toate trei, ori niciuna.
-    if (dimensiuniPartiale(colet)) lipsa.push("toate cele trei dimensiuni (sau lasă-le pe toate goale)");
-    if (!(colet.ramburs >= 0)) lipsa.push("rambursul (0 dacă nu e cazul)");
-    if (lipsa.length) return NextResponse.json({ ok: false, eroare: `Completează ${lipsa.join(", ")}.` });
-
-    const d = body.destinatar ?? {};
-    const dest = {
-      nume: (o.firma || o.nume) as string,
-      persoana_contact: o.firma ? o.nume as string : null,
-      email: o.email as string,
-      telefon: String(d.telefon ?? o.telefon).trim(),
-      judet: String(d.judet ?? o.judet).trim(),
-      localitate: String(d.localitate ?? o.oras).trim(),
-      strada: String(d.strada ?? o.adresa).trim(),
-    };
-
-    const r = await genereazaAwb(dest, colet);
-
-    const awb_date = {
-      colete: colet.colete, greutate: colet.greutate, lungime: colet.lungime, latime: colet.latime, inaltime: colet.inaltime,
-      ramburs: colet.ramburs, serviciu: r.serviciu, tarif: r.tarif, tva: r.tva, tracking: r.tracking,
-      destinatar: { telefon: dest.telefon, judet: dest.judet, localitate: dest.localitate, strada: dest.strada },
-    };
-    const { error } = await sb.from("orders")
-      .update({ awb: r.awb, awb_generat_la: new Date().toISOString(), awb_date }).eq("id", id);
-    if (error) {
-      // AWB-ul EXISTĂ la FAN. Nu-l pierdem: îl arătăm, ca să poată fi scris de mână.
-      return NextResponse.json({ ok: false, awb: r.awb,
-        eroare: `FAN a generat AWB-ul ${r.awb}, dar nu s-a putut salva în comandă (${error.message}). Scrie-l de mână în câmpul de AWB.` });
-    }
-    await sb.from("order_events").insert({
-      order_id: id, tip: "awb", autor: await autor(req),
-      mesaj: `AWB ${r.awb} generat la FAN Courier · ${colet.colete} colet(e), ${colet.greutate} kg${areDimensiuni(colet) ? `, ${colet.lungime}×${colet.latime}×${colet.inaltime} cm` : ", fără dimensiuni"} · ramburs ${colet.ramburs} lei`,
-    });
-    return NextResponse.json({ ok: true, awb: r.awb, tarif: r.tarif, tva: r.tva, tracking: r.tracking });
+    // Verificările, AWB-ul, salvarea și jurnalul stau în lib/awb-comanda.ts —
+    // același motor ca la Expediere rapidă.
+    const colet = citesteColet(body.colet);
+    if (typeof colet === "string") return NextResponse.json({ ok: false, eroare: colet });
+    const r = await genereazaAwbComanda(sb, id, colet, body.destinatar ?? undefined, await autor(req));
+    return NextResponse.json(r);
   } catch (e) {
     return eroare(e);
   }

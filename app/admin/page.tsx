@@ -76,7 +76,11 @@ export default function Dashboard() {
       <div className="flex items-end justify-between flex-wrap gap-2">
         <div><div className="dim">Autopas · panou de administrare</div>
           <h1 className="font-disp font-bold text-2xl mt-1">Dashboard</h1></div>
-        <span className="text-sm text-mut">{new Date().toLocaleDateString("ro-RO", { weekday: "long", day: "numeric", month: "long" })}</span>
+        <div className="flex items-center gap-3">
+          <span className="text-sm text-mut">{new Date().toLocaleDateString("ro-RO", { weekday: "long", day: "numeric", month: "long" })}</span>
+          {/* Vânzările OLX / telefon: comandă + AWB dintr-un buton. */}
+          <Link href="/admin/expediere-rapida" className="btn-acc !py-2 !px-4 text-sm">⚡ Expediere rapidă</Link>
+        </div>
       </div>
 
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">

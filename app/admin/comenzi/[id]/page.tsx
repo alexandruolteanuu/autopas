@@ -111,7 +111,9 @@ export default function DetaliuComanda() {
       <div className="flex items-center justify-between flex-wrap gap-3">
         <div><Link href="/admin/comenzi" className="text-sm text-mut hover:text-acc">← Comenzi</Link>
           <h1 className="font-disp font-bold text-2xl">{o.numar}</h1>
-          <span className="text-sm text-mut">{new Date(o.created_at).toLocaleString("ro-RO")}</span></div>
+          <span className="text-sm text-mut">{new Date(o.created_at).toLocaleString("ro-RO")}
+            {/* Migrarea 64: comenzile din Expediere rapidă își arată sursa. */}
+            {o.sursa && o.sursa !== "site" && <b className="ml-2 rounded bg-acc/15 px-1.5 py-0.5 text-[11px] uppercase">{o.sursa}</b>}</span></div>
         <div className="flex gap-2">
           {o.status !== "anulata" && o.status !== "livrata" && (
             <button onClick={anuleaza} className="rounded-xl border-2 border-red-200 text-red-600 px-4 py-2 text-sm font-semibold hover:bg-red-50">Anulează</button>)}

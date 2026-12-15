@@ -192,7 +192,7 @@ export default function LivrareFan({ o, laSchimbare, salveazaManual }: Props) {
     setLucru("awb"); setMsg(null);
     const j = await cere({
       actiune: "genereaza", comanda_id: o.id,
-      // Rambursul implicit = doar piesele; conținutul pleacă gol.
+      // Rambursul implicit = doar piesele. Conținutul îl pune serverul („AP-… piese auto”, lib/awb-comanda.ts).
       colet: { ...colet, ramburs: ramburs ?? (o.plata === "ramburs" ? produse : 0), continut: "", observatii },
       destinatar: adresaModificata ? adresa : undefined,
     });

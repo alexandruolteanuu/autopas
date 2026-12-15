@@ -16,7 +16,7 @@ Mutat din CLAUDE.md la 24 noiembrie 2026 (fișierul depășea 150.000 de caracte
 36. `email-automat.sql` -> 37. `dezro.sql` -> 38. `piesa-vanduta-ramane.sql` ->
 39. `dezro-automat.sql` -> 40. `senzori-auto-despartire.sql` -> 41. `observatii-comanda.sql` ->
 42. `sugestie-clasificare.sql` -> 43. `awb-fancourier.sql` -> 44. `nomenclator-fan.sql` ->
-45. `transport-incasat-de-fan.sql` -> 46. `retur-fan.sql` -> 47. `saga-calcul.sql` -> 48. `saga-export.sql` -> 49. `saga-facturi.sql` -> 50. `saga-articole.sql` -> 51. `saga-emitere.sql` -> 52. `saga-api.sql` -> 53. `saga-stornare.sql` -> 54. `saga-refacturare.sql` -> 55. `comenzi-sterse.sql` -> 56. `olx-conexiune.sql` -> 57. `olx-anunturi.sql` -> 58. `olx-coada.sql` -> 59. `olx-coada-ceas.sql` -> 60. `saga-emitere-un-buton.sql` -> 61. `nir.sql` -> 62. `nir-saga.sql`
+45. `transport-incasat-de-fan.sql` -> 46. `retur-fan.sql` -> 47. `saga-calcul.sql` -> 48. `saga-export.sql` -> 49. `saga-facturi.sql` -> 50. `saga-articole.sql` -> 51. `saga-emitere.sql` -> 52. `saga-api.sql` -> 53. `saga-stornare.sql` -> 54. `saga-refacturare.sql` -> 55. `comenzi-sterse.sql` -> 56. `olx-conexiune.sql` -> 57. `olx-anunturi.sql` -> 58. `olx-coada.sql` -> 59. `olx-coada-ceas.sql` -> 60. `saga-emitere-un-buton.sql` -> 61. `nir.sql` -> 62. `nir-saga.sql` -> 64. `expediere-rapida.sql` (63 = `nir-nomenclator-44.sql`, pe ramura `nir-saga`)
 Idempotente (se pot re-rula oricând): 6, 7, 9–62.
 NU sunt încă idempotente: 1–5, 8.
 **Aplicate pe producție: 1–45 și 47–55. 46 e scrisă, NErulată** (așteaptă contul ocazional FAN).
@@ -255,3 +255,11 @@ ca o mașină nepublicată să dea 404 și prin REST, nu doar în cod.
 stăteau sub Volkswagen); 25 adaugă mărcile lipsă și redenumește „KGM Ssangyong" în „SsangYong".
 Sunt independente între ele, dar codul din `lib/import/` le presupune pe amândouă rulate.
 
+
+64 (`expediere-rapida.sql`, ramura `fan-expedieri-decontari`, 15 decembrie 2026) — **scrisă, NErulată**: coloanele
+`orders.sursa` (implicit `site`, cu listă închisă de valori) și `orders.cheie_idempotenta` (unică, parțial), funcțiile
+`creeaza_comanda_rapida(text, text, jsonb, jsonb, numeric)` (security definer, `is_staff()`, revocată de la
+public/anon) și `client_dupa_telefon(text)` (security invoker, prin RLS). Nu rescrie nicio funcție existentă, deci nu
+are gardă de amprentă. Pre-verificare: `scripts/pre-verifica-expediere-rapida.sql`; test (tranzacție anulată,
+REZULTAT OK = 7 verificări): `scripts/verifica-expediere-rapida.sql`; anulare: `scripts/anuleaza-expediere-rapida.sql`
+(refuză dacă există comenzi cu sursa ≠ site). Codul ramurii cere migrarea ÎNAINTE de push pe `main`.

@@ -211,8 +211,8 @@ Mutat din CLAUDE.md la 24 noiembrie 2026. CLAUDE.md păstrează doar rezumatul; 
     panou pliat.
   · **TRANSPORTUL ÎL ÎNCASEAZĂ FAN, NU FIRMA** (decizia proprietarului, 15 septembrie 2026 — așa
     lucra și din eAWB): AWB-ul și tariful pleacă cu `payment: "recipient"`; **rambursul = DOAR
-    valoarea pieselor** (`subtotal − reducere`); rubrica **„Conținut" pleacă GOALĂ** (`content: ""`,
-    câmpul a dispărut din admin). Operatorul tot calculează transportul și îl spune clientului, dar
+    valoarea pieselor** (`subtotal − reducere`); rubrica „Conținut" a plecat goală până la 15 decembrie
+    2026 — de atunci e **„AP-… piese auto"** (vezi „Expediere rapidă" mai jos). Operatorul tot calculează transportul și îl spune clientului, dar
     `seteaza_cost_livrare` (migrarea 45) nu-l mai adaugă la `orders.total`. Consecințe aplicate:
     detaliul comenzii arată „De încasat (ramburs pe AWB)" și transportul separat; mesajul WhatsApp
     desparte piesele de transport; Expedieri/borderoul arată rambursul de pe AWB (sau piesele);
@@ -1168,3 +1168,35 @@ perechi sub prag sunt din paleta clasică a panoului `/admin`: alb pe portocaliu
 2,85:1 pe buton și 2,67:1 pe hover. Problema e veche, dinainte de temele noi, și a rămas discuție
 separată despre paleta panoului. Până se rezolvă, scriptul nu poate fi pus în CI ca poartă blocantă.
 
+
+
+## Expediere rapidă și AWB-ul cu numărul comenzii (15 decembrie 2026, ramura `fan-expedieri-decontari`)
+- **De ce**: vânzările OLX / telefon plecau cu AWB făcut direct în selfAWB (mai rapid), deci fără comandă,
+  factură sau legătură cu decontul FAN. Ecranul `/admin/expediere-rapida` face comanda + AWB + eticheta dintr-un
+  buton (Ctrl+Enter); trebuie să fie mai rapid decât selfAWB.
+- **Comanda** se creează doar prin `creeaza_comanda_rapida` (migrarea 64; e a doua cale de creare a unei
+  comenzi, lângă `plaseaza_comanda`, și tot pe server): status `confirmata`, `sursa` = olx/telefon/facebook/altele,
+  livrarea marcată stabilită, prețul pe bucată scris de operator (negociat), piesa trebuie doar să aibă STOC
+  (nu și `publicat`). Stocul îl scade triggerul existent. `cheie_idempotenta` unică: dublu-clicul sau o
+  reîncercare după o rețea căzută întorc aceeași comandă.
+- **Bani — neschimbat** (confirmat de proprietar la 15 decembrie 2026, deși sarcina scria „ramburs = piese +
+  transport"): rambursul = DOAR piesele, transportul îl plătește destinatarul la FAN. Câmpul „Transport" de pe
+  ecran e informativ (intră în `livrare` / `livrare_baza`, nu în `total`, deci nici pe factură).
+- **`content` = „AP-2026-NNNNN piese auto" ȘI `costCenter` = numărul comenzii**, la ORICE AWB de livrare
+  (și la butonul din comandă). Motivul: raportul de viramente FAN (`/reports/bank-transfers`) întoarce
+  `content`, nu `costCenter` — numărul AWB / comenzii e singura legătură sigură sumă din bancă ↔ comandă ↔
+  factură. Limitele FAN (documentația EN_FANCourier_API_130825): `content` 255, `costCenter` 40, `observation` 255.
+- **Un singur motor de AWB pentru comenzi**: `lib/awb-comanda.ts` (verificări, AWB, salvare, jurnal) — îl
+  folosesc `app/api/awb` și `app/api/expediere-rapida`. Dacă AWB-ul pică, comanda rămâne (piesa e rezervată),
+  cu mesajul FAN în jurnal și butonul „Reîncearcă AWB".
+- **Parsarea mesajului** (`lib/parsare-mesaj.ts`): reguli simple (telefon RO, „jud.", „sat/com./loc.",
+  cuvinte de adresă), fără AI. Localitatea trebuie aleasă din `fan_localitati`; funcția din bază o verifică și ea.
+- **Client cunoscut**: `client_dupa_telefon` (ultimele 9 cifre, prin RLS — doar echipa) propune datele ultimei comenzi.
+- **Comenzile fără e-mail** (OLX): coada de e-mail le marchează „fără adresă de e-mail" (deja așa în
+  `app/api/email-coada`); echipa primește în continuare notificarea de comandă nouă.
+- Din documentația FAN, pentru etapele 2–3: `GET /reports/awb` (`clientId`, `date` = YYYY-MM-DD, `perPage` ≤ 100,
+  `page`; fiecare rând: `info.awbNumber`, `info.cod`, `info.content`, `info.costCenter`, `info.date`, `info.weight`,
+  `info.packages`, `recipient.name/phone/address.{county,locality,street}`); `GET /reports/bank-transfers`
+  (`clientId`, `date` = YYYY-MM-DD, `perPage`, `page`; rând: `info.awbNumber`, `info.awbDate` dd.mm.yyyy,
+  `info.amountCollected`, `info.content`, `info.transferDate`, `info.transactionDate`, `info.returnAwbNumber`,
+  `info.reimbursementAwbNumber`, `recipient.name`, `recipient.address.locality`).

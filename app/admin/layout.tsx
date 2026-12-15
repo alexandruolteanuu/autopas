@@ -31,6 +31,8 @@ const MENIU = [
   { href: "/admin/categorii", t: "Categorii", ic: "☰", roluri: ["admin"] },
   { href: "/admin/marci", t: "Mărci și modele", ic: "✧", roluri: ["admin"] },
   { href: "/admin/masini", t: "Mașini la dezmembrat", ic: "⛭", roluri: ["admin", "operator"] },
+  // Comandă + AWB pentru OLX / telefon / Facebook, dintr-un singur buton (migrarea 64).
+  { href: "/admin/expediere-rapida", t: "Expediere rapidă", ic: "⚡", roluri: ["admin", "operator"] },
   { href: "/admin/expedieri", t: "Expedieri (AWB)", ic: "⇥", roluri: ["admin", "operator"] },
   { href: "/admin/clienti", t: "Clienți", ic: "☺", roluri: ["admin", "operator"] },
   { href: "/admin/facturi", t: "Facturi", ic: "▤", roluri: ["admin", "contabil"] },

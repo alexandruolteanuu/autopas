@@ -182,12 +182,13 @@ export async function genereazaAwb(dest: Destinatar, colet: Colet, cfg?: ConfigF
           // 15 septembrie 2026 — așa lucrează și din eAWB). Nu trece prin ramburs.
           payment: "recipient",
           observation: colet.observatii.slice(0, 200),
-          // Rubrica „Conținut” de pe AWB rămâne goală, la cererea proprietarului.
-          content: "",
+          // „AP-2026-02150 piese auto” (15 decembrie 2026, înlocuiește „conținut gol”):
+          // raportul de viramente FAN întoarce `content`, nu `costCenter`. Limita FAN: 255.
+          content: colet.continut.slice(0, 255),
           // Doar dacă operatorul le-a scris pe toate trei; altfel câmpul nu pleacă deloc.
           ...(areDimensiuni(colet) ? { dimensions: { length: colet.lungime, width: colet.latime, height: colet.inaltime } } : {}),
           // Apare în borderoul de pe selfawb.ro: așa se regăsește comanda noastră.
-          costCenter: colet.referinta,
+          costCenter: colet.referinta.slice(0, 40),
           // Fără opțiuni: coletul nu se deschide la livrare (decizie 15 septembrie 2026).
           options: [],
         },
