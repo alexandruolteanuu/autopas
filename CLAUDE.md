@@ -87,13 +87,14 @@ Rulare manuală în Supabase, o singură dată fiecare, în ordine:
 48. `saga-export.sql` -> 49. `saga-facturi.sql` -> 50. `saga-articole.sql` -> 51. `saga-emitere.sql` ->
 52. `saga-api.sql` -> 53. `saga-stornare.sql` -> 54. `saga-refacturare.sql` -> 55. `comenzi-sterse.sql` ->
 56. `olx-conexiune.sql` -> 57. `olx-anunturi.sql` -> 58. `olx-coada.sql` -> 59. `olx-coada-ceas.sql` ->
-60. `saga-emitere-un-buton.sql` -> 61. `nir.sql` -> 62. `nir-saga.sql` -> 64. `expediere-rapida.sql`
+60. `saga-emitere-un-buton.sql` -> 61. `nir.sql` -> 62. `nir-saga.sql` -> 64. `expediere-rapida.sql` -> 65. `awb-externe.sql`
   (63 = `nir-nomenclator-44.sql`, pe ramura `nir-saga`)
 
-- Idempotente (se pot re-rula oricând): 6, 7, 9–62, 64. NU sunt idempotente: 1–5, 8.
+- Idempotente (se pot re-rula oricând): 6, 7, 9–62, 64, 65. NU sunt idempotente: 1–5, 8.
 - **Aplicate pe producție: 1–45, 47–58, 60, 61 și 62** (62 confirmată pe 11 dec. 2026: `nir_incercari` există).
   **46 e scrisă, NErulată** (AWB de retur; așteaptă contul ocazional FAN). **59 e scrisă, NErulată** (ceasul
-  pg_cron al cozii OLX). **64 e scrisă, NErulată** (Expediere rapidă; ramura `fan-expedieri-decontari`).
+  pg_cron al cozii OLX). **64 e RULATĂ** (15 dec. 2026, Expediere rapidă); **65 e scrisă, NErulată** (AWB-uri din afara
+  site-ului); ambele pe ramura `fan-expedieri-decontari`.
 - Detaliile fiecăreia: **`docs/migrari.md`**.
 
 Reguli pentru migrări noi:
@@ -167,7 +168,8 @@ Reguli pentru migrări noi:
 - **E-mailurile** pleacă dintr-o coadă (`email_coada`) scrisă de baza de date; un e-mail nu are voie să
   strice o comandă. Furnizor: Brevo; primirea pe `contact@` = redirecționare ImprovMX → Yahoo.
 - **FAN Courier** (singurul curier, `lib/fancourier.ts`; AWB-ul unei comenzi: DOAR `lib/awb-comanda.ts`): AWB din pagina
-  comenzii sau din /admin/expediere-rapida (comandă OLX/telefon + AWB dintr-un buton, `creeaza_comanda_rapida`); transportul îl plătește
+  comenzii sau din /admin/expediere-rapida (comandă OLX/telefon + AWB dintr-un buton, `creeaza_comanda_rapida`); AWB-urile făcute în
+  selfAWB vin seara din borderou (`/api/awb-externe`, `CRON_SECRET`) ca comenzi `de_completat`; transportul îl plătește
   destinatarul (`payment: "recipient"`), **rambursul = `subtotal − reducere`** (nu `total`), conținut „AP-… piese auto” + `costCenter` = nr. comenzii (din 15.12.2026),
   fără opțiuni („Deschidere la livrare" scoasă), kg și colete scrise de operator, dimensiunile opționale,
   localitatea fără diacritice. Fără cost de livrare stabilit, AWB-ul nu se generează. Returul: alt cont
