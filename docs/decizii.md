@@ -1200,3 +1200,20 @@ separată despre paleta panoului. Până se rezolvă, scriptul nu poate fi pus �
   (`clientId`, `date` = YYYY-MM-DD, `perPage`, `page`; rând: `info.awbNumber`, `info.awbDate` dd.mm.yyyy,
   `info.amountCollected`, `info.content`, `info.transferDate`, `info.transactionDate`, `info.returnAwbNumber`,
   `info.reimbursementAwbNumber`, `recipient.name`, `recipient.address.locality`).
+
+## AWB-uri făcute în afara site-ului (15 decembrie 2026, etapa 2, migrarea 65)
+- Seara (Vercel Cron, `vercel.json`: 19:00 UTC = 21:00 iarna / 22:00 vara) + butonul „Verifică AWB-urile de azi” din
+  Expedieri: `GET/POST /api/awb-externe` → `lib/awb-externe.ts` citește borderoul FAN (`borderouZi`, `GET /reports/awb`)
+  pe ZIUA + ziua DINAINTE și trece fiecare AWB prin `inregistreaza_awb_extern` (doar service_role). Acolo, sub lacăt:
+  AWB deja pe o comandă (și pe una ascunsă) → nimic; `AP-AAAA-NNNNN` în costCenter/content pe o comandă fără AWB →
+  se leagă; altfel → comandă `sursa = 'selfawb'`, status **`de_completat`**, fără piese, `email = ''` (clientul nu
+  primește e-mail), rambursul din borderou în `awb_date.ramburs`, total 0.
+- `orders.awb` e UNIC (index parțial) — de aici idempotența.
+- Ruta GET cere `Authorization: Bearer CRON_SECRET`; fără variabila în Vercel refuză tot (închisă, nu deschisă).
+- Completarea: `completeaza_comanda_selfawb` (echipa), cu același `SelectorPiese` ca Expedierea rapidă; total = piesele,
+  status → `confirmata`; diferența față de rambursul de pe AWB se arată (galben) și se scrie în jurnal, nu blochează.
+  Facturarea nu cere nimic nou: `emite_factura_start` refuză deja o comandă fără piese. Butoanele de status sunt
+  blocate cât comanda e `de_completat`.
+- Banda galbenă din panou + clopoțelul: „N AWB-uri făcute în afara site-ului — completează piesele”.
+- NEVERIFICAT pe contul real: dacă borderoul mai arată AWB-urile șterse din selfAWB (atunci ar apărea comenzi
+  „de completat” de anulat de mână).

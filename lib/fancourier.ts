@@ -306,6 +306,45 @@ export async function stergeAwb(awb: string, cfg?: ConfigFan): Promise<"sters" |
   }
 }
 
+/** Un AWB din borderoul unei zile (`GET /reports/awb`), doar câmpurile de care avem nevoie. */
+export type AwbBorderou = {
+  awb: string; data: string; costCenter: string; continut: string; ramburs: number;
+  colete: number; greutate: number;
+  nume: string; persoanaContact: string; telefon: string; judet: string; localitate: string; strada: string;
+};
+
+/**
+ * Borderoul FAN pe o zi (`date` = YYYY-MM-DD): toate AWB-urile contului, inclusiv cele
+ * făcute direct în selfAWB. Documentația (EN_FANCourier_API_130825): `perPage` până la 100,
+ * `page`, răspunsul are `total`. Citim pagină cu pagină până le avem pe toate.
+ */
+export async function borderouZi(date: string, cfg?: ConfigFan): Promise<AwbBorderou[]> {
+  cfg = cfg ?? await configFan();
+  if (!cfg.clientId || !cfg.user || !cfg.parola)
+    throw new EroareFan("FAN Courier nu e configurat. Completează contul în Admin → Integrări.");
+  const tot: AwbBorderou[] = [];
+  for (let page = 1; page <= 50; page++) {
+    const d = await cere(cfg, "/reports/awb", { query: { clientId: cfg.clientId, date, perPage: "100", page: String(page) } });
+    const rand: any[] = Array.isArray(d?.data) ? d.data : [];
+    for (const x of rand) {
+      const i = x?.info ?? {}, r = x?.recipient ?? {}, a = r?.address ?? {};
+      if (!i.awbNumber) continue;
+      tot.push({
+        awb: String(i.awbNumber), data: String(i.date ?? ""), costCenter: String(i.costCenter ?? ""),
+        continut: String(i.content ?? ""), ramburs: Number(i.cod) || 0,
+        colete: Number(i.packages?.parcel ?? 0) + Number(i.packages?.envelope ?? 0), greutate: Number(i.weight) || 0,
+        nume: String(r.name ?? ""), persoanaContact: String(r.contactPerson ?? ""), telefon: String(r.phone ?? ""),
+        judet: String(a.county ?? ""), localitate: String(a.locality ?? ""),
+        strada: [a.street, a.streetNo, a.building && `bl. ${a.building}`, a.entrance && `sc. ${a.entrance}`,
+          a.floor && `et. ${a.floor}`, a.apartment && `ap. ${a.apartment}`].filter(Boolean).join(", "),
+      });
+    }
+    const total = Number(d?.total) || 0;
+    if (rand.length < 100 || tot.length >= total) break;
+  }
+  return tot;
+}
+
 /** Butonul „Verifică conexiunea” din Integrări: autentificarea + serviciile contului. */
 export async function verificaConexiunea(): Promise<{ servicii: string[]; cfg: ConfigFan }> {
   const cfg = await configFan();

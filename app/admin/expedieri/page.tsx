@@ -14,11 +14,14 @@ export default function Expedieri() {
   const [sel, setSel] = useState<number[]>([]);
   const [lucru, setLucru] = useState(false);
   const [msg, setMsg] = useState("");
-  const [tab, setTab] = useState<"de_predat" | "in_tranzit" | "livrate">("de_predat");
+  const [tab, setTab] = useState<"de_predat" | "in_tranzit" | "livrate" | "de_completat">("de_predat");
+  // Banda din panou trimite aici cu ?tab=de_completat (citit din adresă, fără useSearchParams).
+  useEffect(() => { if (new URLSearchParams(window.location.search).get("tab") === "de_completat") setTab("de_completat"); }, []);
+  const [verific, setVerific] = useState(false);
 
   const incarca = useCallback(async () => {
     const sb = sbBrowser(); if (!sb) return;
-    const stat = tab === "de_predat" ? "confirmata" : tab === "in_tranzit" ? "expediata" : "livrata";
+    const stat = tab === "de_predat" ? "confirmata" : tab === "in_tranzit" ? "expediata" : tab === "de_completat" ? "de_completat" : "livrata";
     const list = await citesteTot<OrderFull>(
       () => sb.from("orders").select("*", { count: "exact" }).eq("status", stat).is("sters_la", null).order("id"),
       { eticheta: "comenzile de expediat" });
@@ -84,12 +87,31 @@ export default function Expedieri() {
     incarca();
   }
 
+  // AWB-urile făcute în afara site-ului (selfAWB), din borderoul FAN pe azi și ieri — migrarea 65.
+  // Rulează și singur, seara (Vercel Cron); butonul e pentru „acum”.
+  async function verificaAwbExterne() {
+    const sb = sbBrowser(); if (!sb) return;
+    setVerific(true); setMsg("");
+    const token = (await sb.auth.getSession()).data.session?.access_token;
+    const r = token ? await fetch("/api/awb-externe", { method: "POST", headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` }, body: "{}" }) : null;
+    const j = r ? await r.json().catch(() => null) : null;
+    setVerific(false);
+    if (!j?.raport) { setMsg(j?.eroare ?? "Verificarea n-a mers. Încearcă din nou."); return; }
+    const x = j.raport;
+    setMsg(`Borderoul FAN (${x.zile.join(", ")}): ${x.citite} AWB-uri, ${x.exista} știute deja, ${x.legate} legate de comenzi, ${x.create} comenzi noi „de completat”.`
+      + (x.erori.length ? ` Erori: ${x.erori.join(" · ")}` : ""));
+    if (x.create) setTab("de_completat"); else incarca();
+  }
+
   const perCurier = curieri.map((c) => ({ ...c, n: orders.filter((o) => o.curier === c.id).length }));
 
   return (
     <div className="space-y-4">
       <div><div className="dim">Administrare</div><h1 className="font-disp font-bold text-2xl mt-1">Expedieri (AWB)</h1>
-        <p className="text-sm text-mut mt-1">AWB-ul se generează din pagina fiecărei comenzi. Aici: bifează coletele predate azi → printează borderoul → marchează-le expediate dintr-o mișcare.</p></div>
+        <p className="text-sm text-mut mt-1">AWB-ul se generează din pagina fiecărei comenzi sau din <Link href="/admin/expediere-rapida" className="underline">Expediere rapidă</Link>. Aici: bifează coletele predate azi → printează borderoul → marchează-le expediate dintr-o mișcare.</p></div>
+
+      <button onClick={verificaAwbExterne} disabled={verific} className="rounded-xl border-2 border-line px-4 py-1.5 text-sm font-semibold hover:border-acc disabled:opacity-40">
+        {verific ? "Se citește borderoul FAN…" : "Verifică AWB-urile de azi"}</button>
 
       {msg && <div className="card p-3 text-sm">{msg}</div>}
 
@@ -110,7 +132,7 @@ export default function Expedieri() {
       </div>
 
       <div className="flex flex-wrap gap-2 items-center text-sm">
-        {([["de_predat", "De predat (confirmate)"], ["in_tranzit", "În tranzit"], ["livrate", "Livrate"]] as const).map(([id, t]) => (
+        {([["de_predat", "De predat (confirmate)"], ["in_tranzit", "În tranzit"], ["livrate", "Livrate"], ["de_completat", "De completat (AWB din afara site-ului)"]] as const).map(([id, t]) => (
           <button key={id} onClick={() => setTab(id)} className={`rounded-full border-2 px-3.5 py-1.5 font-semibold ${tab === id ? "border-acc bg-acc/5 text-acc" : "border-line"}`}>{t}</button>
         ))}
         {tab === "de_predat" && (

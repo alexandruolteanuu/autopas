@@ -23,7 +23,7 @@ type Linie = {
 // înalt decât restul tabelului și lista și-ar pierde rostul de coadă de lucru.
 const MAX_PIESE = 3;
 
-const STATUS: Record<string, string> = { noua: "bg-acc/10 text-acc", confirmata: "bg-blue-100 text-blue-700", expediata: "bg-purple-100 text-purple-700", livrata: "bg-ok/10 text-ok", anulata: "bg-red-100 text-red-600" };
+const STATUS: Record<string, string> = { de_completat: "bg-amber-100 text-amber-800", noua: "bg-acc/10 text-acc", confirmata: "bg-blue-100 text-blue-700", expediata: "bg-purple-100 text-purple-700", livrata: "bg-ok/10 text-ok", anulata: "bg-red-100 text-red-600" };
 
 function ComenziInner() {
   const sp = useSearchParams();

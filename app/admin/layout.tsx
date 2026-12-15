@@ -54,6 +54,8 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
   // lună fără comenzi, fără ca nimeni să înțeleagă de ce. Trebuie să fie
   // imposibil de ratat, pe fiecare ecran, nu doar în Setări.
   const [vacantaActiva, setVacantaActiva] = useState(false);
+  // Migrarea 65: AWB-uri făcute în afara site-ului, cu comanda încă fără piese.
+  const [deCompletat, setDeCompletat] = useState(0);
   const [alerte, setAlerte] = useState<{ t: string; href: string }[]>([]);
   const [clopotel, setClopotel] = useState(false);
   const [q, setQ] = useState("");
@@ -91,6 +93,11 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
     if (p4.count) a.push({ t: `${p4.count} mesaje de contact necitite`, href: "/admin/cereri?tab=contact" });
     if (pn.count) a.push({ t: `${pn.count} piese noi din CSV așteaptă poze și descriere`, href: "/admin/piese-noi" });
     setAlerte(a);
+
+    const dc = await sb.from("orders").select("id", { count: "exact", head: true }).eq("status", "de_completat").is("sters_la", null);
+    setDeCompletat(dc.count ?? 0);
+    if (dc.count) a.push({ t: `${dc.count} AWB-uri făcute în afara site-ului — completează piesele`, href: "/admin/expedieri?tab=de_completat" });
+    setAlerte([...a]);
 
     const { data: v } = await sb.rpc("vacanta_publica");
     setVacantaActiva((v as any)?.activ === true);
@@ -229,6 +236,12 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
             <span aria-hidden="true">⏸</span>
             <span>MOD VACANȚĂ ACTIV — site-ul nu primește comenzi.</span>
             <Link href="/admin/setari" className="underline underline-offset-2 font-bold">Dezactivează din Setări</Link>
+          </div>
+        )}
+        {deCompletat > 0 && (
+          <div role="status" className="bg-amber-100 text-amber-900 px-4 lg:px-6 py-2.5 text-sm font-semibold flex flex-wrap items-center gap-x-2">
+            <span>{deCompletat} {deCompletat === 1 ? "AWB făcut" : "AWB-uri făcute"} în afara site-ului — completează piesele.</span>
+            <Link href="/admin/expedieri?tab=de_completat" className="underline underline-offset-2 font-bold">Vezi lista</Link>
           </div>
         )}
         <main className="p-4 lg:p-6">{children}</main>

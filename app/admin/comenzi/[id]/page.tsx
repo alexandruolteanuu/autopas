@@ -11,13 +11,14 @@ import { getSetariBrowser, waLinkCu, CURIERI_IMPLICITI, type Curier, type Firma,
 import { SITE_DOMENIU } from "@/lib/config";
 import LivrareFan from "@/components/admin/LivrareFan";
 import FacturaSaga from "@/components/admin/FacturaSaga";
+import CompleteazaPiese from "@/components/admin/CompleteazaPiese";
 import type { OrderFull, OrderEvent } from "@/lib/types";
 
 type Item = { id: number; nume: string; pret: number; cantitate: number; product_id: number | null;
   products: { oem: string; slug: string; greutate_kg: number | null; greutate_estimata?: boolean; vehicles: { nume: string; an: number } | null } | null };
 
 const PASI = ["noua", "confirmata", "expediata", "livrata"];
-const NUME: Record<string, string> = { noua: "Nouă", confirmata: "Confirmată", expediata: "Expediată", livrata: "Livrată", anulata: "Anulată" };
+const NUME: Record<string, string> = { de_completat: "De completat", noua: "Nouă", confirmata: "Confirmată", expediata: "Expediată", livrata: "Livrată", anulata: "Anulată" };
 
 export default function DetaliuComanda() {
   const { id } = useParams<{ id: string }>();
@@ -136,18 +137,21 @@ export default function DetaliuComanda() {
       <div className="card p-4">
         <div className="flex items-center gap-1 flex-wrap">
           {PASI.map((s, i) => (
-            <button key={s} onClick={() => salveaza({ status: s })} disabled={o.status === "anulata"}
+            <button key={s} onClick={() => salveaza({ status: s })} disabled={o.status === "anulata" || o.status === "de_completat"}
               className={`flex items-center gap-2 rounded-xl px-3.5 py-2 text-sm font-semibold border-2 transition
                 ${o.status === s ? "border-acc bg-acc text-white" : i <= pasCurent ? "border-ok/40 bg-ok/5 text-ok" : "border-line text-mut hover:border-acc/40"}`}>
               {i < pasCurent && o.status !== "anulata" ? "✓ " : ""}{NUME[s]}</button>
           ))}
           {o.status === "anulata" && <span className="px-3.5 py-2 rounded-xl bg-red-100 text-red-600 text-sm font-bold">Anulată — piesele au fost republicate</span>}
+          {o.status === "de_completat" && <span className="px-3.5 py-2 rounded-xl bg-amber-100 text-amber-800 text-sm font-bold">De completat — adaugă piesele mai jos</span>}
         </div>
         <p className="text-xs text-mut mt-2">Apasă pe pasul următor pentru a avansa comanda — fiecare schimbare intră automat în jurnal.</p>
       </div>
 
       <div className="grid lg:grid-cols-[1.35fr,1fr] gap-4 items-start">
         <div className="space-y-4">
+          {/* Migrarea 65: AWB făcut în afara site-ului, fără piese încă. */}
+          {o.status === "de_completat" && <CompleteazaPiese o={o} laSchimbare={incarca} />}
           {/* Produse */}
           <div className="card">
             <b className="font-disp font-semibold text-[13px] block px-5 py-3.5 border-b border-line">Produse — {items.length}</b>

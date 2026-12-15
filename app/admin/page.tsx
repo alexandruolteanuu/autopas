@@ -10,7 +10,7 @@ type Zi = { eticheta: string; suma: number };
 type Recenta = { id: number; numar: string; nume: string; oras: string; total: number; status: string; created_at: string };
 type Cat = { nume: string; suma: number };
 
-const STATUS: Record<string, string> = { noua: "bg-acc/10 text-acc", confirmata: "bg-blue-100 text-blue-700", expediata: "bg-purple-100 text-purple-700", livrata: "bg-ok/10 text-ok", anulata: "bg-red-100 text-red-600" };
+const STATUS: Record<string, string> = { de_completat: "bg-amber-100 text-amber-800", noua: "bg-acc/10 text-acc", confirmata: "bg-blue-100 text-blue-700", expediata: "bg-purple-100 text-purple-700", livrata: "bg-ok/10 text-ok", anulata: "bg-red-100 text-red-600" };
 
 export default function Dashboard() {
   const [kpi, setKpi] = useState<Kpi | null>(null);
