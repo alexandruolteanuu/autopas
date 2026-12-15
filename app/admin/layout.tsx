@@ -13,6 +13,7 @@ import { sbBrowser } from "@/lib/supabase";
 import { tipareCautare } from "@/lib/format";
 import NewOrderAlert from "@/components/admin/NewOrderAlert";
 import Logo from "@/components/Logo";
+import IconMeniu from "@/components/admin/IconMeniu";
 import Taburi from "@/components/admin/Taburi";
 import { MENIU, intrareaPentru } from "@/components/admin/meniu";
 
@@ -149,7 +150,7 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
             return (
               <Link key={m.href} href={m.href}
                 className={`flex items-center gap-3 px-5 py-3 lg:py-2 text-sm whitespace-nowrap ${activ ? "bg-acc text-white" : "text-white/75 hover:bg-white/10"}`}>
-                <span className="w-4 text-center">{m.ic}</span>{m.t}
+                <IconMeniu nume={m.ic} />{m.t}
                 {b > 0 && <span className="ml-auto bg-white text-ink text-[11px] font-bold rounded-full px-1.5 min-w-[20px] h-5 grid place-items-center">{b}</span>}
               </Link>
             );
@@ -188,7 +189,7 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
             </div>
             <div className="relative ml-auto">
               <button onClick={() => setClopotel(!clopotel)} className="relative w-10 h-10 rounded-xl border-2 border-line grid place-items-center hover:border-acc" aria-label="notificări">
-                🔔{alerte.length > 0 && <span className="absolute -top-1 -right-1 bg-acc text-white text-[10px] font-bold rounded-full w-5 h-5 grid place-items-center">{alerte.length}</span>}
+                <IconMeniu nume="clopotel" />{alerte.length > 0 && <span className="absolute -top-1 -right-1 bg-acc text-white text-[10px] font-bold rounded-full w-5 h-5 grid place-items-center">{alerte.length}</span>}
               </button>
               {clopotel && (
                 <div className="absolute right-0 top-full mt-1 w-80 bg-white border border-line rounded-xl shadow-card overflow-hidden z-40">
@@ -203,8 +204,8 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
             </div>
             {/* Pe telefon rămân doar semnele, ca să încapă și căutarea. */}
             {rol !== "contabil" && (<>
-              <Link href="/admin/expediere-rapida" aria-label="Expediere rapidă" className="rounded-xl border-2 border-line px-3 py-2 text-sm font-semibold whitespace-nowrap hover:border-acc">
-                ⚡<span className="hidden md:inline"> Expediere rapidă</span></Link>
+              <Link href="/admin/expediere-rapida" aria-label="Expediere rapidă" className="inline-flex items-center gap-2 rounded-xl border-2 border-line px-3 py-2 text-sm font-semibold whitespace-nowrap hover:border-acc">
+                <IconMeniu nume="fulger" /><span className="hidden md:inline">Expediere rapidă</span></Link>
               <Link href="/admin/produse/nou" aria-label="Adaugă piesă" className="btn-acc !py-2 !px-4 text-sm whitespace-nowrap">
                 +<span className="hidden md:inline">&nbsp;Adaugă piesă</span></Link>
             </>)}

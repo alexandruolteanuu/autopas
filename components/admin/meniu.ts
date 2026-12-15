@@ -1,10 +1,12 @@
 // MENIUL PANOULUI — singurul loc în care se hotărăște așezarea: grupuri → intrări → taburi.
 // Taburile sunt paginile existente, cu adresele lor de dinainte; de aceea nu există
 // redirecționări, iar linkurile vechi (e-mailuri, clopoțel, butonul de browser) merg neschimbate.
+import type { NumeIcon } from "@/components/admin/IconMeniu";
+
 export type Contor = "comenzi" | "cereri" | "completat" | "noi";
 export type Tab = { href: string; t: string; roluri?: string[]; badge?: Contor; sub?: Tab[] };
 export type Intrare = {
-  href: string; t: string; ic: string; roluri: string[]; badge?: Contor;
+  href: string; t: string; ic: NumeIcon; roluri: string[]; badge?: Contor;
   taburi?: Tab[];
   /** Alte adrese care țin de intrare, fără să fie taburi. */
   cai?: string[];
@@ -14,29 +16,29 @@ export type Grup = { titlu: string | null; intrari: Intrare[] };
 const TOTI = ["admin", "operator", "contabil"], DEPOZIT = ["admin", "operator"], BANI = ["admin", "contabil"], ADMIN = ["admin"];
 
 export const MENIU: Grup[] = [
-  { titlu: null, intrari: [{ href: "/admin", t: "Acasă", ic: "▦", roluri: DEPOZIT }] },
+  { titlu: null, intrari: [{ href: "/admin", t: "Acasă", ic: "acasa", roluri: DEPOZIT }] },
   { titlu: "Vânzări", intrari: [
     // Comenzi, Livrări și Cereri au taburile în pagina lor (cu numărători), nu aici.
-    { href: "/admin/comenzi", t: "Comenzi", ic: "⬚", roluri: TOTI, badge: "comenzi" },
-    { href: "/admin/expediere-rapida", t: "Expediere rapidă", ic: "⚡", roluri: DEPOZIT },
-    { href: "/admin/expedieri", t: "Livrări (AWB)", ic: "⇥", roluri: DEPOZIT },
-    { href: "/admin/cereri", t: "Cereri", ic: "✉", roluri: DEPOZIT, badge: "cereri" },
-    { href: "/admin/clienti", t: "Clienți", ic: "☺", roluri: DEPOZIT },
+    { href: "/admin/comenzi", t: "Comenzi", ic: "comenzi", roluri: TOTI, badge: "comenzi" },
+    { href: "/admin/expediere-rapida", t: "Expediere rapidă", ic: "fulger", roluri: DEPOZIT },
+    { href: "/admin/expedieri", t: "Livrări (AWB)", ic: "livrari", roluri: DEPOZIT },
+    { href: "/admin/cereri", t: "Cereri", ic: "cereri", roluri: DEPOZIT, badge: "cereri" },
+    { href: "/admin/clienti", t: "Clienți", ic: "clienti", roluri: DEPOZIT },
   ] },
   { titlu: "Piese", intrari: [
-    { href: "/admin/produse", t: "Piese", ic: "◪", roluri: DEPOZIT, cai: ["/admin/preia-anunt"], taburi: [
+    { href: "/admin/produse", t: "Piese", ic: "piese", roluri: DEPOZIT, cai: ["/admin/preia-anunt"], taburi: [
       { href: "/admin/produse", t: "Toate" },
       { href: "/admin/piese-de-completat", t: "De completat", badge: "completat" },
       { href: "/admin/piese-noi", t: "Noi din pieseauto.ro", badge: "noi" },
     ] },
-    { href: "/admin/masini", t: "Mașini la dezmembrat", ic: "⛭", roluri: DEPOZIT },
-    { href: "/admin/categorii", t: "Nomenclatoare", ic: "☰", roluri: ADMIN, taburi: [
+    { href: "/admin/masini", t: "Mașini la dezmembrat", ic: "masina", roluri: DEPOZIT },
+    { href: "/admin/categorii", t: "Nomenclatoare", ic: "lista", roluri: ADMIN, taburi: [
       { href: "/admin/categorii", t: "Categorii" },
       { href: "/admin/marci", t: "Mărci și modele" },
     ] },
   ] },
   { titlu: "Anunțuri", intrari: [
-    { href: "/admin/olx", t: "Publicare online", ic: "⇧", roluri: DEPOZIT, taburi: [
+    { href: "/admin/olx", t: "Publicare online", ic: "anunturi", roluri: DEPOZIT, taburi: [
       { href: "/admin/olx", t: "OLX", sub: [
         { href: "/admin/olx", t: "Anunțuri" },
         { href: "/admin/olx/categorii", t: "Categoriile OLX" },
@@ -47,19 +49,19 @@ export const MENIU: Grup[] = [
     ] },
   ] },
   { titlu: "Contabilitate", intrari: [
-    { href: "/admin/facturi", t: "Facturi", ic: "▤", roluri: BANI, taburi: [
+    { href: "/admin/facturi", t: "Facturi", ic: "facturi", roluri: BANI, taburi: [
       { href: "/admin/facturi", t: "Facturi emise" },
       { href: "/admin/facturi?tab=registru", t: "Registru comenzi" },
     ] },
-    { href: "/admin/decontari-fan", t: "Decontări FAN", ic: "⇄", roluri: BANI },
-    { href: "/admin/nir", t: "NIR-uri", ic: "▧", roluri: ADMIN, taburi: [
+    { href: "/admin/decontari-fan", t: "Decontări FAN", ic: "decontari", roluri: BANI },
+    { href: "/admin/nir", t: "NIR-uri", ic: "nir", roluri: ADMIN, taburi: [
       { href: "/admin/nir", t: "NIR-uri" },
       { href: "/admin/nir/jurnal", t: "Jurnal SAGA" },
     ] },
-    { href: "/admin/rapoarte", t: "Rapoarte", ic: "◫", roluri: ADMIN },
+    { href: "/admin/rapoarte", t: "Rapoarte", ic: "rapoarte", roluri: ADMIN },
   ] },
   { titlu: "Setări", intrari: [
-    { href: "/admin/setari", t: "Setări", ic: "⚙", roluri: ADMIN, taburi: [
+    { href: "/admin/setari", t: "Setări", ic: "setari", roluri: ADMIN, taburi: [
       { href: "/admin/setari", t: "Firmă și vacanță" },
       { href: "/admin/setari?tab=echipa", t: "Echipă și roluri" },
       { href: "/admin/setari?tab=livrare", t: "Livrare FAN" },
