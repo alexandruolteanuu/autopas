@@ -2,7 +2,7 @@
 // CEREREA = AUR. Inbox unificat: caut o piesă / predă mașina + Rabla / retururi / contact.
 // Fiecare cerere are status (nouă → în lucru → rezolvată/respinsă), notă internă și contact rapid.
 import { useEffect, useState, useCallback, Suspense } from "react";
-import { useSearchParams } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import { sbBrowser, scrieVerificat } from "@/lib/supabase";
 import AwbReturFan from "@/components/admin/AwbReturFan";
 import { telefonWhatsapp } from "@/lib/format";
@@ -21,7 +21,10 @@ const ST: Record<string, [string, string]> = {
 
 function CereriInner() {
   const sp = useSearchParams();
-  const [tab, setTab] = useState<Tab>((sp.get("tab") as Tab) ?? "piese");
+  const router = useRouter();
+  // Tabul stă în adresă, ca să meargă linkurile din clopoțel și butonul Înapoi.
+  const tab: Tab = TABURI.find((t) => t.id === sp.get("tab"))?.id ?? "piese";
+  const setTab = (t: Tab) => router.push(`/admin/cereri?tab=${t}`, { scroll: false });
   const [rows, setRows] = useState<any[]>([]);
   const [contor, setContor] = useState<Record<Tab, number>>({ piese: 0, predare: 0, retur: 0, contact: 0 });
   const [doarNoi, setDoarNoi] = useState(false);

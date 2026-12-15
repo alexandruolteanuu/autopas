@@ -6,46 +6,18 @@
 // - căutare globală: comenzi, piese, clienți — un singur câmp
 // - clopoțel cu alertele care cer acțiune
 // ============================================================
-import { useEffect, useState, useCallback } from "react";
+import { Fragment, Suspense, useEffect, useState, useCallback } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { sbBrowser } from "@/lib/supabase";
 import { tipareCautare } from "@/lib/format";
 import NewOrderAlert from "@/components/admin/NewOrderAlert";
 import Logo from "@/components/Logo";
+import Taburi from "@/components/admin/Taburi";
+import { MENIU, intrareaPentru } from "@/components/admin/meniu";
 
 type Rol = "verific" | "anonim" | "client" | "admin" | "operator" | "contabil";
 type Cauta = { tip: string; titlu: string; sub: string; href: string };
-
-const MENIU = [
-  { href: "/admin", t: "Dashboard", ic: "▦", roluri: ["admin", "operator"] },
-  { href: "/admin/comenzi", t: "Comenzi", ic: "⬚", roluri: ["admin", "operator", "contabil"], badge: "comenzi" },
-  { href: "/admin/cereri", t: "Cereri (Inbox)", ic: "✉", roluri: ["admin", "operator"], badge: "cereri" },
-  { href: "/admin/produse", t: "Produse / Inventar", ic: "⚙", roluri: ["admin", "operator"] },
-  { href: "/admin/piese-noi", t: "Piese noi din CSV", ic: "✚", roluri: ["admin", "operator"], badge: "noi" },
-  { href: "/admin/piese-de-completat", t: "Piese de completat", ic: "◪", roluri: ["admin", "operator"], badge: "completat" },
-  { href: "/admin/import", t: "Import pieseauto.ro", ic: "⇩", roluri: ["admin", "operator"] },
-  { href: "/admin/dezro", t: "Anunțuri dez.ro", ic: "⇧", roluri: ["admin", "operator"] },
-  // OLX (docs/olx-plan.md). Pagina are raportul (pasul 2); categoriile sunt doar pentru admin.
-  { href: "/admin/olx", t: "Anunțuri OLX", ic: "⇧", roluri: ["admin", "operator"] },
-  { href: "/admin/categorii", t: "Categorii", ic: "☰", roluri: ["admin"] },
-  { href: "/admin/marci", t: "Mărci și modele", ic: "✧", roluri: ["admin"] },
-  { href: "/admin/masini", t: "Mașini la dezmembrat", ic: "⛭", roluri: ["admin", "operator"] },
-  // Comandă + AWB pentru OLX / telefon / Facebook, dintr-un singur buton (migrarea 64).
-  { href: "/admin/expediere-rapida", t: "Expediere rapidă", ic: "⚡", roluri: ["admin", "operator"] },
-  { href: "/admin/expedieri", t: "Expedieri (AWB)", ic: "⇥", roluri: ["admin", "operator"] },
-  { href: "/admin/clienti", t: "Clienți", ic: "☺", roluri: ["admin", "operator"] },
-  { href: "/admin/facturi", t: "Facturi", ic: "▤", roluri: ["admin", "contabil"] },
-  // Rambursul virat de FAN, colet cu colet ↔ comenzi ↔ facturi (migrarea 66).
-  { href: "/admin/decontari-fan", t: "Decontări FAN", ic: "⇄", roluri: ["admin", "contabil"] },
-  // NIR-urile (docs/nir-saga.md): doar adminul le face.
-  { href: "/admin/nir", t: "NIR-uri", ic: "▧", roluri: ["admin"] },
-  { href: "/admin/rapoarte", t: "Rapoarte", ic: "◫", roluri: ["admin"] },
-  { href: "/admin/feed", t: "Feed și export", ic: "⇪", roluri: ["admin", "operator"] },
-  { href: "/admin/marketing", t: "Marketing", ic: "✦", roluri: ["admin"] },
-  { href: "/admin/setari", t: "Setări", ic: "⚙", roluri: ["admin"] },
-  { href: "/admin/integrari", t: "Integrări", ic: "⊞", roluri: ["admin"] },
-];
 
 export default function AdminLayout({ children }: { children: React.ReactNode }) {
   const [rol, setRol] = useState<Rol>("verific");
@@ -152,7 +124,8 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
       </div>
     );
 
-  const meniu = MENIU.filter((m) => m.roluri.includes(rol));
+  const meniu = MENIU.map((g) => ({ ...g, intrari: g.intrari.filter((m) => m.roluri.includes(rol)) })).filter((g) => g.intrari.length);
+  const deschisa = intrareaPentru(path);
   const iesi = async () => { await sbBrowser()?.auth.signOut(); location.href = "/"; };
 
   return (
@@ -168,17 +141,20 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
           <span className="block mt-2 text-[9px] tracking-[0.4em] text-white/50">ADMINISTRARE</span>
         </Link>
         <nav className="flex lg:flex-col flex-1 lg:py-3">
-          {meniu.map((m) => {
-            const activ = m.href === "/admin" ? path === "/admin" : path.startsWith(m.href);
-            const b = m.badge ? badges[m.badge as "comenzi" | "cereri" | "completat" | "noi"] : 0;
+          {meniu.map((g) => (<Fragment key={g.titlu ?? "acasa"}>
+            {g.titlu && <span className="hidden lg:block px-5 pt-3 pb-1 text-[10px] font-bold uppercase tracking-[0.15em] text-white/50">{g.titlu}</span>}
+            {g.intrari.map((m) => {
+            const activ = deschisa?.href === m.href;
+            const b = m.badge ? badges[m.badge] : 0;
             return (
               <Link key={m.href} href={m.href}
-                className={`flex items-center gap-3 px-5 py-3 text-sm whitespace-nowrap ${activ ? "bg-acc text-white" : "text-white/75 hover:bg-white/10"}`}>
+                className={`flex items-center gap-3 px-5 py-3 lg:py-2 text-sm whitespace-nowrap ${activ ? "bg-acc text-white" : "text-white/75 hover:bg-white/10"}`}>
                 <span className="w-4 text-center">{m.ic}</span>{m.t}
                 {b > 0 && <span className="ml-auto bg-white text-ink text-[11px] font-bold rounded-full px-1.5 min-w-[20px] h-5 grid place-items-center">{b}</span>}
               </Link>
             );
-          })}
+            })}
+          </Fragment>))}
         </nav>
         <div className="hidden lg:block px-5 py-4 border-t border-white/10 text-xs text-white/60">
           <b className="block text-white/90 truncate">{email}</b>
@@ -225,9 +201,13 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
                 </div>
               )}
             </div>
-            {rol !== "contabil" && (
-              <Link href="/admin/produse/nou" className="btn-acc !py-2 !px-4 text-sm whitespace-nowrap">+ Adaugă piesă</Link>
-            )}
+            {/* Pe telefon rămân doar semnele, ca să încapă și căutarea. */}
+            {rol !== "contabil" && (<>
+              <Link href="/admin/expediere-rapida" aria-label="Expediere rapidă" className="rounded-xl border-2 border-line px-3 py-2 text-sm font-semibold whitespace-nowrap hover:border-acc">
+                ⚡<span className="hidden md:inline"> Expediere rapidă</span></Link>
+              <Link href="/admin/produse/nou" aria-label="Adaugă piesă" className="btn-acc !py-2 !px-4 text-sm whitespace-nowrap">
+                +<span className="hidden md:inline">&nbsp;Adaugă piesă</span></Link>
+            </>)}
           </div>
         </header>
         {/* Banda de vacanță — pe fundal de avertizare, nu pe paleta panoului.
@@ -246,7 +226,10 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
             <Link href="/admin/expedieri?tab=de_completat" className="underline underline-offset-2 font-bold">Vezi lista</Link>
           </div>
         )}
-        <main className="p-4 lg:p-6">{children}</main>
+        <main className="p-4 lg:p-6">
+          <Suspense fallback={null}><Taburi rol={rol} badges={badges} /></Suspense>
+          {children}
+        </main>
         <NewOrderAlert />
       </div>
     </div>

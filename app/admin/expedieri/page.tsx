@@ -1,31 +1,43 @@
 "use client";
-// EXPEDIERI — ecranul de depozit: ce colete predau azi curierului + borderoul printabil.
-import { useEffect, useState, useCallback } from "react";
+// LIVRĂRI (AWB), fosta „Expedieri” — ecranul de depozit: ce colete predau azi curierului + borderoul printabil.
+import { useEffect, useState, useCallback, Suspense } from "react";
 import Link from "next/link";
+import { useRouter, useSearchParams } from "next/navigation";
 import { sbBrowser, scrieVerificat, citesteTot } from "@/lib/supabase";
 import { lei } from "@/lib/format";
 import { getSetariBrowser, type Curier } from "@/lib/settings";
 import type { OrderFull } from "@/lib/types";
 import { CalculatorTransport } from "@/components/admin/LivrareFan";
+import PieseComanda, { citestePiesele, type LiniePiesa } from "@/components/admin/PieseComanda";
 
-export default function Expedieri() {
+const TABURI = [["de_predat", "De predat (confirmate)"], ["in_tranzit", "În tranzit"], ["livrate", "Livrate"],
+  ["de_completat", "De completat (AWB din afara site-ului)"], ["calculator", "Calculator transport"]] as const;
+type Tab = (typeof TABURI)[number][0];
+
+function ExpedieriInner() {
   const [orders, setOrders] = useState<OrderFull[]>([]);
   const [curieri, setCurieri] = useState<Curier[]>([]);
   const [sel, setSel] = useState<number[]>([]);
   const [lucru, setLucru] = useState(false);
   const [msg, setMsg] = useState("");
-  const [tab, setTab] = useState<"de_predat" | "in_tranzit" | "livrate" | "de_completat">("de_predat");
-  // Banda din panou trimite aici cu ?tab=de_completat (citit din adresă, fără useSearchParams).
-  useEffect(() => { if (new URLSearchParams(window.location.search).get("tab") === "de_completat") setTab("de_completat"); }, []);
+  const [piese, setPiese] = useState<Record<number, LiniePiesa[]>>({});
+  // Tabul stă în adresă (?tab=…): îl folosesc banda din panou, clopoțelul și butonul Înapoi.
+  const router = useRouter();
+  const cerut = useSearchParams().get("tab");
+  const tab: Tab = TABURI.find(([id]) => id === cerut)?.[0] ?? "de_predat";
+  const setTab = (t: Tab) => router.push(`/admin/expedieri?tab=${t}`, { scroll: false });
   const [verific, setVerific] = useState(false);
 
   const incarca = useCallback(async () => {
-    const sb = sbBrowser(); if (!sb) return;
+    const sb = sbBrowser(); if (!sb || tab === "calculator") return;
     const stat = tab === "de_predat" ? "confirmata" : tab === "in_tranzit" ? "expediata" : tab === "de_completat" ? "de_completat" : "livrata";
     const list = await citesteTot<OrderFull>(
       () => sb.from("orders").select("*", { count: "exact" }).eq("status", stat).is("sters_la", null).order("id"),
       { eticheta: "comenzile de expediat" });
     setOrders(list); setSel([]);
+    // Se adaugă peste cele citite: un răspuns întârziat, de la alt tab, nu le șterge.
+    const p = await citestePiesele(list.map((o) => o.id));
+    setPiese((v) => ({ ...v, ...p }));
   }, [tab]);
   useEffect(() => { incarca(); }, [incarca]);
   useEffect(() => { getSetariBrowser().then((s) => setCurieri(s.curieri)); }, []);
@@ -107,7 +119,7 @@ export default function Expedieri() {
 
   return (
     <div className="space-y-4">
-      <div><div className="dim">Administrare</div><h1 className="font-disp font-bold text-2xl mt-1">Expedieri (AWB)</h1>
+      <div><div className="dim">Administrare</div><h1 className="font-disp font-bold text-2xl mt-1">Livrări (AWB)</h1>
         <p className="text-sm text-mut mt-1">AWB-ul se generează din pagina fiecărei comenzi sau din <Link href="/admin/expediere-rapida" className="underline">Expediere rapidă</Link>. Aici: bifează coletele predate azi → printează borderoul → marchează-le expediate dintr-o mișcare.</p></div>
 
       <button onClick={verificaAwbExterne} disabled={verific} className="rounded-xl border-2 border-line px-4 py-1.5 text-sm font-semibold hover:border-acc disabled:opacity-40">
@@ -115,13 +127,7 @@ export default function Expedieri() {
 
       {msg && <div className="card p-3 text-sm">{msg}</div>}
 
-      {/* Pentru clientul care sună ÎNAINTE să comande: „cât costă transportul la Cluj?".
-          Același calcul ca în comandă, cu prețul FAN pentru contul firmei. */}
-      <details className="card p-4 max-w-xl">
-        <summary className="cursor-pointer font-disp font-semibold text-[13px]">🧮 Calculator transport FAN (fără comandă)</summary>
-        <div className="mt-3"><CalculatorTransport /></div>
-      </details>
-
+      {tab !== "calculator" && (
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
         <div className="card p-4"><span className="text-xs text-mut">De predat azi</span>
           <b className="block font-disp text-xl mt-1">{tab === "de_predat" ? orders.length : "—"}</b></div>
@@ -130,9 +136,10 @@ export default function Expedieri() {
             <b className="block font-disp text-xl mt-1">{c.n}</b></div>
         ))}
       </div>
+      )}
 
       <div className="flex flex-wrap gap-2 items-center text-sm">
-        {([["de_predat", "De predat (confirmate)"], ["in_tranzit", "În tranzit"], ["livrate", "Livrate"], ["de_completat", "De completat (AWB din afara site-ului)"]] as const).map(([id, t]) => (
+        {TABURI.map(([id, t]) => (
           <button key={id} onClick={() => setTab(id)} className={`rounded-full border-2 px-3.5 py-1.5 font-semibold ${tab === id ? "border-acc bg-acc/5 text-acc" : "border-line"}`}>{t}</button>
         ))}
         {tab === "de_predat" && (
@@ -144,32 +151,47 @@ export default function Expedieri() {
         )}
       </div>
 
+      {/* Pentru clientul care sună ÎNAINTE să comande: „cât costă transportul la Cluj?".
+          Același calcul ca în comandă, cu prețul FAN pentru contul firmei. */}
+      {tab === "calculator" ? (
+        <div className="card p-4 max-w-xl">
+          <b className="font-disp font-semibold text-[13px]">🧮 Calculator transport FAN (fără comandă)</b>
+          <div className="mt-3"><CalculatorTransport /></div>
+        </div>
+      ) : (
       <div className="card overflow-x-auto">
-        <table className="tabel-carduri w-full text-sm md:min-w-[820px]">
+        <table className="tabel-carduri w-full text-sm md:min-w-[940px]">
           <thead><tr className="text-left text-mut text-xs border-b border-line">
-            {tab === "de_predat" && <th className="px-4 py-3 w-10">
+            {tab === "de_predat" && <th className="px-3 py-3 w-10">
               <input type="checkbox" checked={sel.length === orders.length && orders.length > 0}
                 onChange={(e) => setSel(e.target.checked ? orders.map((o) => o.id) : [])} /></th>}
-            <th className="px-4 py-3">AWB</th><th className="px-4 py-3">Comandă</th><th className="px-4 py-3">Destinatar</th>
-            <th className="px-4 py-3">Curier</th><th className="px-4 py-3">Greutate</th><th className="px-4 py-3">Ramburs</th></tr></thead>
+            <th className="px-3 py-3">AWB</th><th className="px-3 py-3">Comandă</th><th className="px-3 py-3">Destinatar</th><th className="px-3 py-3">Piese</th>
+            <th className="px-3 py-3">Curier</th><th className="px-3 py-3">Greutate</th><th className="px-3 py-3">Ramburs</th></tr></thead>
           <tbody className="divide-y divide-line">
             {orders.map((o) => (
               <tr key={o.id} className="hover:bg-paper">
-                {tab === "de_predat" && <td className="px-4 py-3">
+                {tab === "de_predat" && <td className="px-3 py-3">
                   <input type="checkbox" checked={sel.includes(o.id)}
                     onChange={(e) => setSel(e.target.checked ? [...sel, o.id] : sel.filter((x) => x !== o.id))} /></td>}
-                <td data-eticheta="AWB" className="px-4 py-3">{o.awb ? <b className="text-ok">{o.awb}</b> : <span className="text-mut text-xs">negenerat</span>}</td>
-                <td data-eticheta="Comandă" className="px-4 py-3"><Link href={`/admin/comenzi/${o.id}`} className="font-disp font-semibold hover:text-acc">{o.numar}</Link></td>
-                <td data-eticheta="Client" className="px-4 py-3">{o.firma ?? o.nume}<div className="text-[11px] text-mut">{o.oras}, {o.judet} · {o.telefon}</div></td>
-                <td data-eticheta="Curier" className="px-4 py-3">{numeCurier(o.curier)}</td>
-                <td data-eticheta="Greutate" className="px-4 py-3">{greutate(o)}</td>
-                <td data-eticheta="Ramburs" className="px-4 py-3">{o.plata === "ramburs" ? <b>{lei(ramburs(o))}</b> : <span className="text-mut">—</span>}</td>
+                <td data-eticheta="AWB" className="px-3 py-3">{o.awb ? <b className="text-ok">{o.awb}</b> : <span className="text-mut text-xs">negenerat</span>}</td>
+                <td data-eticheta="Comandă" className="px-3 py-3"><Link href={`/admin/comenzi/${o.id}`} className="font-disp font-semibold hover:text-acc">{o.numar}</Link></td>
+                <td data-eticheta="Client" className="px-3 py-3">{o.firma ?? o.nume}<div className="text-[11px] text-mut">{o.oras}, {o.judet} · {o.telefon}</div></td>
+                <td data-eticheta="Piese" className="celula-bloc px-3 py-3 md:min-w-[190px] md:max-w-[300px]">
+                  <PieseComanda linii={piese[o.id]} orderId={o.id} cuCod /></td>
+                <td data-eticheta="Curier" className="px-3 py-3">{numeCurier(o.curier)}</td>
+                <td data-eticheta="Greutate" className="px-3 py-3">{greutate(o)}</td>
+                <td data-eticheta="Ramburs" className="px-3 py-3">{o.plata === "ramburs" ? <b>{lei(ramburs(o))}</b> : <span className="text-mut">—</span>}</td>
               </tr>
             ))}
           </tbody>
         </table>
         {orders.length === 0 && <p className="p-8 text-center text-mut text-sm">Niciun colet în această listă.</p>}
       </div>
+      )}
     </div>
   );
+}
+
+export default function Expedieri() {
+  return <Suspense fallback={<div className="text-mut">Se încarcă…</div>}><ExpedieriInner /></Suspense>;
 }

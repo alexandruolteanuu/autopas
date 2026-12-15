@@ -298,7 +298,7 @@ export default function ExpediereRapida() {
             {lucru ? "Se generează…" : esuat ? `Reîncearcă AWB pentru ${esuat.numar} (Ctrl+Enter)` : "Generează AWB și printează (Ctrl+Enter)"}
           </button>
           <p className="text-[11px] text-mut">Fără opțiuni (fără deschidere la livrare, FANbox, asigurare) — ca butonul de AWB din comandă.
-            Comanda se creează confirmată și intră în Expedieri și la facturare.</p>
+            Comanda se creează confirmată și intră în Livrări (AWB) și la facturare.</p>
         </div>
       </div>
     </div>

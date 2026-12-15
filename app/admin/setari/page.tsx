@@ -2,7 +2,9 @@
 // SETĂRI — datele firmei și prețurile curierilor se salvează în baza de date
 // și sunt folosite automat în footer, la checkout și în exportul pentru Saga.
 // Tot aici se administrează rolurile echipei.
-import { useEffect, useState, useCallback } from "react";
+import { useEffect, useState, useCallback, Suspense } from "react";
+import { useSearchParams } from "next/navigation";
+import Link from "next/link";
 import { sbBrowser, scrieVerificat } from "@/lib/supabase";
 import { getSetariBrowser, type Firma, type Curier, FIRMA_IMPLICITA, CURIERI_IMPLICITI } from "@/lib/settings";
 import ModVacanta from "@/components/admin/ModVacanta";
@@ -15,7 +17,10 @@ const ROLURI = [
   { id: "admin", t: "Administrator", d: "acces complet, inclusiv setări" },
 ];
 
-export default function Setari() {
+function SetariInner() {
+  // Taburile (bara de sus): firma + vacanța, echipa, livrarea.
+  const cerut = useSearchParams().get("tab");
+  const tab = cerut === "echipa" || cerut === "livrare" ? cerut : "firma";
   const [firma, setFirma] = useState<Firma>(FIRMA_IMPLICITA);
   const [curieri, setCurieri] = useState<Curier[]>(CURIERI_IMPLICITI);
   const [useri, setUseri] = useState<Profil[]>([]);
@@ -93,11 +98,11 @@ export default function Setari() {
 
       {/* Modul vacanță stă SUS, pe toată lățimea: e singurul comutator de aici
           care oprește vânzarea, deci nu are ce căuta sub datele de facturare. */}
-      <ModVacanta eAdmin={eAdmin} />
+      {tab === "firma" && <ModVacanta eAdmin={eAdmin} />}
 
       <div className="grid lg:grid-cols-2 gap-4 items-start">
         {/* Firma */}
-        <form key={incarcari} onSubmit={async (e) => { e.preventDefault();
+        {tab === "firma" && <form key={incarcari} onSubmit={async (e) => { e.preventDefault();
           const f = new FormData(e.currentTarget);
           const txt = (k: string) => String(f.get(k) ?? "").trim();
           // `...firma` ÎNTÂI: salvarea rescrie tot obiectul din `settings.firma`, deci
@@ -154,11 +159,11 @@ export default function Setari() {
           <p className="text-[11px] text-mut -mt-1">Se aplică instant pe tot site-ul: butonul plutitor, pagina de produs, butoanele din admin.</p>
           <button className="btn-acc" disabled={!eAdmin || salvez !== null}>
             {salvez === "firma" ? "Se salvează…" : "Salvează datele firmei"}</button>
-        </form>
+        </form>}
 
         <div className="space-y-4">
           {/* Curieri */}
-          <form onSubmit={(e) => { e.preventDefault(); salveaza("curieri", curieri); }} className="card p-5 grid gap-3 text-sm">
+          {tab === "livrare" && <form onSubmit={(e) => { e.preventDefault(); salveaza("curieri", curieri); }} className="card p-5 grid gap-3 text-sm">
             <b className="font-disp font-semibold text-[13px]">Curieri și prețuri de livrare</b>
             <p className="text-xs text-mut -mt-1">Se folosesc la checkout — modificarea se vede instant pe site.</p>
             {curieri.map((c, i) => (
@@ -172,10 +177,11 @@ export default function Setari() {
             ))}
             <button className="btn-acc" disabled={!eAdmin || salvez !== null}>
               {salvez === "curieri" ? "Se salvează…" : "Salvează curierii"}</button>
-          </form>
+            <p className="text-xs text-mut">Conturile FAN: <Link href="/admin/integrari#fan" className="underline">livrare</Link> · <Link href="/admin/integrari#fan_retur" className="underline">retururi</Link></p>
+          </form>}
 
           {/* Roluri */}
-          <div className="card p-5 text-sm">
+          {tab === "echipa" && <div className="card p-5 text-sm">
             <b className="font-disp font-semibold text-[13px]">Echipa și rolurile</b>
             <p className="text-xs text-mut mt-1">Conturile se creează prin înregistrare pe site; aici le atribui rolul.</p>
             {useri.length <= 1 && (
@@ -196,10 +202,14 @@ export default function Setari() {
             <ul className="mt-3 space-y-0.5 text-[11px] text-mut">
               {ROLURI.map((r) => <li key={r.id}>• <b>{r.t}</b> — {r.d}</li>)}
             </ul>
-          </div>
+          </div>}
         </div>
       </div>
       {msg && <p className="text-sm">{msg}</p>}
     </div>
   );
+}
+
+export default function Setari() {
+  return <Suspense fallback={<div className="text-mut">Se încarcă…</div>}><SetariInner /></Suspense>;
 }

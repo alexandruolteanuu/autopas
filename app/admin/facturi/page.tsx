@@ -1,14 +1,16 @@
 "use client";
 // FACTURI — facturile emise din aplicație și trimise în SAGA (docs/saga-plan.md),
 // plus registrul comenzilor facturate direct în SAGA și exportul CSV pentru ele.
-import { useEffect, useState, useCallback } from "react";
+import { useEffect, useState, useCallback, Suspense } from "react";
 import Link from "next/link";
+import { useSearchParams } from "next/navigation";
 import { sbBrowser, scrieVerificat, citesteTot, citesteDupaIduri } from "@/lib/supabase";
 import { lei } from "@/lib/format";
 import type { OrderFull, SagaStatus } from "@/lib/types";
 import { ETICHETE_STARE } from "@/components/admin/FacturaSaga";
 
-export default function Facturi() {
+function FacturiInner() {
+  const registru = useSearchParams().get("tab") === "registru";
   const azi = new Date().toISOString().slice(0, 10);
   const luna0 = new Date(); luna0.setDate(1);
   const [de, setDe] = useState(luna0.toISOString().slice(0, 10));
@@ -146,12 +148,14 @@ export default function Facturi() {
           {/* Seria și numărul de start ale facturilor emise din aplicație (pasul 4 din docs/saga-plan.md). */}
           <Link href="/admin/facturi/setari" className="rounded-xl border-2 border-line px-4 py-2 text-sm font-semibold hover:border-acc">Setări serie</Link>
           <Link href="/admin/facturi/articole" className="rounded-xl border-2 border-line px-4 py-2 text-sm font-semibold hover:border-acc">Articole SAGA</Link>
-          <button onClick={exportSaga} className="rounded-xl bg-ok/10 text-ok border-2 border-ok/30 px-4 py-2 text-sm font-semibold hover:bg-ok/20">Export Saga (CSV)</button>
+          {registru && <button onClick={exportSaga} className="rounded-xl bg-ok/10 text-ok border-2 border-ok/30 px-4 py-2 text-sm font-semibold hover:bg-ok/20">Export Saga (CSV)</button>}
         </div>
       </div>
 
       {msg && <div className="card p-3 text-sm border-2 border-red-300 bg-red-50 text-red-800">{msg}</div>}
 
+      {/* Cele două taburi (bara de sus): facturile emise din aplicație și registrul comenzilor. */}
+      {!registru && (
       <div className="card p-4 text-sm">
         <div className="flex flex-wrap items-center gap-2">
           <b className="font-disp font-semibold text-[13px] mr-2">Facturi emise din aplicație</b>
@@ -189,6 +193,9 @@ export default function Facturi() {
         )}
       </div>
 
+      )}
+
+      {registru && (<>
       <div>
         <b className="font-disp font-semibold text-[13px]">Toate comenzile, cu seria facturii</b>
         <p className="text-xs text-mut">Seria vine singură la facturile emise din aplicație; la cele emise direct în SAGA se scrie de mână. Exportul CSV ia comenzile din intervalul ales.</p>
@@ -235,6 +242,11 @@ export default function Facturi() {
         </table>
         {orders.length === 0 && <p className="p-8 text-center text-mut text-sm">Nicio comandă în intervalul ales.</p>}
       </div>
+      </>)}
     </div>
   );
+}
+
+export default function Facturi() {
+  return <Suspense fallback={<div className="text-mut">Se încarcă…</div>}><FacturiInner /></Suspense>;
 }

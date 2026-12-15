@@ -58,8 +58,8 @@ Nu face push dacă `npm run build` nu trece cu „Compiled successfully".
   chiar înainte de scriere și pune peste el doar câmpurile cardului apăsat).
 
 ## Structura
-- `app/` — paginile (App Router). `app/admin/` = panoul de administrare (meniul și drepturile pe rol:
-  constanta `MENIU` din `app/admin/layout.tsx`). `app/feed/` = feed-urile publice de produse.
+- `app/` — paginile (App Router). `app/admin/` = panoul de administrare (meniul, taburile și drepturile pe rol:
+  DOAR `components/admin/meniu.ts`; taburile sunt paginile existente, adresele nu se schimbă). `app/feed/` = feed-urile publice de produse.
   `app/masini/` = paginile publice ale mașinilor dezmembrate. `app/api/` = rutele de server.
 - `components/` — componente refolosibile; `components/admin/` = specifice adminului.
 - `lib/` — `supabase.ts` (clienți: server, browser, admin cu service key; `scrieVerificat`, `citesteTot`,

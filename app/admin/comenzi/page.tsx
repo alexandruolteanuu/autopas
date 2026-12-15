@@ -2,23 +2,16 @@
 // COMENZI — coada de lucru: filtre pe status cu numărători live, căutare, export Saga.
 import { useEffect, useState, useCallback, Suspense } from "react";
 import Link from "next/link";
-import { useSearchParams } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import { sbBrowser, citesteTot, citesteDupaIduri } from "@/lib/supabase";
 import { lei } from "@/lib/format";
-import ProductPhoto from "@/components/ProductPhoto";
+import PieseComanda, { citestePiesele, type LiniePiesa } from "@/components/admin/PieseComanda";
 import type { OrderFull } from "@/lib/types";
 
 const FILTRE = [
-  { id: "", t: "Toate" }, { id: "noua", t: "Noi" }, { id: "confirmata", t: "Confirmate" },
-  { id: "expediata", t: "Expediate" }, { id: "livrata", t: "Livrate" }, { id: "anulata", t: "Anulate" },
+  { id: "noua", t: "Noi" }, { id: "confirmata", t: "Confirmate" }, { id: "de_completat", t: "De completat" },
+  { id: "expediata", t: "Expediate" }, { id: "livrata", t: "Livrate" }, { id: "anulata", t: "Anulate" }, { id: "", t: "Toate" },
 ];
-// O linie de comandă, cu poza piesei adusă din `products`. `order_items` ține
-// numele și prețul de la momentul comenzii (ca să nu se schimbe retroactiv), dar
-// nu și poza — de aceea o cerem prin legătura `product_id`.
-type Linie = {
-  order_id: number; product_id: number | null; nume: string; cantitate: number;
-  products: { poze: string[] | null; art: string; slug: string } | null;
-};
 // Câte piese se văd pe rând înainte de „+N". Peste atât, rândul ar deveni mai
 // înalt decât restul tabelului și lista și-ar pierde rostul de coadă de lucru.
 const MAX_PIESE = 3;
@@ -27,10 +20,13 @@ const STATUS: Record<string, string> = { de_completat: "bg-amber-100 text-amber-
 
 function ComenziInner() {
   const sp = useSearchParams();
-  const [filtru, setFiltru] = useState(sp.get("f") ?? "");
+  const router = useRouter();
+  // Tabul stă în adresă (?f=noua), ca să meargă linkurile și butonul Înapoi.
+  const filtru = sp.get("f") ?? "";
+  const setFiltru = (f: string) => router.push(f ? `/admin/comenzi?f=${f}` : "/admin/comenzi", { scroll: false });
   const [q, setQ] = useState("");
   const [orders, setOrders] = useState<OrderFull[]>([]);
-  const [piese, setPiese] = useState<Record<number, Linie[]>>({});
+  const [piese, setPiese] = useState<Record<number, LiniePiesa[]>>({});
   const [contor, setContor] = useState<Record<string, number>>({});
   const [gata, setGata] = useState(false);
 
@@ -48,20 +44,8 @@ function ComenziInner() {
     // deschidă comanda. Se cer DUPĂ ce lista e afișată: tabelul apare imediat, iar
     // pozele se umplu când sosesc. `citesteDupaIduri` sparge în loturi de 200 —
     // `.in("order_id", …)` cu 200 de id-uri încape în URL, cu câteva mii nu.
-    setPiese({});
-    if (lista.length) {
-      // `any` fiindcă supabase-js tipează orice legătură încorporată ca VECTOR;
-      // `product_id` e o cheie străină simplă, deci vine un singur obiect. Aceeași
-      // turnare ca în pagina de detaliu a comenzii.
-      const linii = await citesteDupaIduri<any>(lista.map((o) => o.id),
-        (lot) => sb.from("order_items")
-          .select("order_id,product_id,nume,cantitate,products(poze,art,slug)", { count: "exact" })
-          .in("order_id", lot).order("id"),
-        { eticheta: "piesele comenzilor" });
-      const pe: Record<number, Linie[]> = {};
-      (linii as Linie[]).forEach((l) => { (pe[l.order_id] ??= []).push(l); });
-      setPiese(pe);
-    }
+    const p = await citestePiesele(lista.map((o) => o.id));
+    setPiese((v) => ({ ...v, ...p }));
     // PAGINAT: contoarele taburilor numărau TOATE comenzile, dar primeau cel mult
     // 1.000. Lista de deasupra rămâne la 200 — e o listă de lucru, nu un raport —
     // însă contorul trebuie să spună adevărul.
@@ -127,41 +111,7 @@ function ComenziInner() {
                   {/* Semn că clientul a lăsat observații (ex. partea stângă/dreaptă) — se citesc în detaliu. */}
                   {o.observatii && <div className="text-[11px] font-semibold text-amber-700">✎ are observații</div>}</td>
                 <td data-eticheta="Piese" className="celula-bloc px-4 py-3 md:min-w-[240px] md:max-w-[320px]">
-                  {(() => {
-                    const linii = piese[o.id];
-                    // `undefined` = încă nu au sosit; `[]` = comandă fără linii (nu
-                    // se întâmplă azi, dar un „—" e mai onest decât un loc gol).
-                    if (!linii) return <span className="text-mut text-xs">…</span>;
-                    if (!linii.length) return <span className="text-mut text-xs">—</span>;
-                    const ramase = linii.length - MAX_PIESE;
-                    return (
-                      <div className="space-y-1">
-                        {linii.slice(0, MAX_PIESE).map((l, k) => {
-                          const continut = (
-                            <>
-                              <ProductPhoto poze={l.products?.poze} art={l.products?.art ?? "engine"} alt=""
-                                className="w-10 h-10 rounded-lg shrink-0 border border-line" />
-                              <span className="min-w-0 text-xs leading-tight line-clamp-2">
-                                {l.nume}
-                                {l.cantitate > 1 && <b className="text-mut"> × {l.cantitate}</b>}
-                              </span>
-                            </>
-                          );
-                          // Rândul întreg e ținta de atins, nu doar denumirea: 44px
-                          // înălțime, cât cere o atingere pe telefon.
-                          return l.products?.slug
-                            ? <a key={k} href={`/piese/${l.products.slug}`} target="_blank" rel="noopener"
-                                className="flex items-center gap-2 min-h-[44px] hover:text-acc">{continut}</a>
-                            : <div key={k} className="flex items-center gap-2 min-h-[44px]">{continut}</div>;
-                        })}
-                        {ramase > 0 && (
-                          <Link href={`/admin/comenzi/${o.id}`} className="block text-[11px] text-mut font-semibold hover:text-acc">
-                            + încă {ramase} {ramase === 1 ? "piesă" : "piese"}
-                          </Link>
-                        )}
-                      </div>
-                    );
-                  })()}
+                  <PieseComanda linii={piese[o.id]} orderId={o.id} max={MAX_PIESE} />
                 </td>
                 <td data-eticheta="Plată" className="px-4 py-3">{o.plata}</td>
                 <td data-eticheta="Total" className="px-4 py-3 font-disp font-semibold">{lei(Number(o.total))}

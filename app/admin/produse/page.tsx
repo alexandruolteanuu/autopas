@@ -148,7 +148,7 @@ function ProduseInner() {
   return (
     <div className="space-y-4">
       <div className="flex items-end justify-between flex-wrap gap-3">
-        <div><div className="dim">Administrare</div><h1 className="font-disp font-bold text-2xl mt-1">Produse / Inventar</h1></div>
+        <div><div className="dim">Administrare</div><h1 className="font-disp font-bold text-2xl mt-1">Piese</h1></div>
         <Link href="/admin/produse/nou" className="btn-acc !py-2 !px-4 text-sm">+ Adaugă piesă</Link>
       </div>
 
