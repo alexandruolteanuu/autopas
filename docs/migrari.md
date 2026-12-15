@@ -271,7 +271,7 @@ authenticated) și `completeaza_comanda_selfawb(bigint, jsonb)` (`is_staff()`). 
 `scripts/pre-verifica-awb-externe.sql`; test (tranzacție anulată, REZULTAT OK = 6 verificări):
 `scripts/verifica-awb-externe.sql`; anulare (comenzile selfawb rămân): `scripts/anuleaza-awb-externe.sql`.
 
-66 (`decontari-fan.sql`, ramura `fan-expedieri-decontari`, 15 decembrie 2026) — **scrisă, NErulată**: tabelele
+66 (`decontari-fan.sql`, ramura `fan-expedieri-decontari`, 15 decembrie 2026) — **RULATĂ pe producție la 15 decembrie 2026** (pre-verificare, migrare, test REZULTAT OK și raportul de potrivire, raportate de proprietar): tabelele
 `fan_decontari` (unic pe data + sursă + colete + total) și `fan_decont_linii` (AWB unic), coloanele
 `orders.ramburs_incasat_la` / `orders.fan_decont_id`, funcțiile `ramburs_asteptat(orders)` (și câmp calculat în
 PostgREST), `decont_leaga_linie` (internă, fără drept de execuție din afară), `importa_decont_fan`,
