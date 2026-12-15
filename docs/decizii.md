@@ -1201,6 +1201,16 @@ separată despre paleta panoului. Până se rezolvă, scriptul nu poate fi pus �
   `info.amountCollected`, `info.content`, `info.transferDate`, `info.transactionDate`, `info.returnAwbNumber`,
   `info.reimbursementAwbNumber`, `recipient.name`, `recipient.address.locality`).
 
+## Coada de e-mailuri: rezervare și credit (15 decembrie 2026)
+- **Incidentul**: cele 58 de comenzi create de importul FAN au trezit `/api/email-coada` de zeci de ori în paralel; toate
+  trecerile au citit aceleași rânduri. Brevo a acceptat 347 de anunțuri false către firmă (același mail și de 57 de ori),
+  creditul zilnic (plan gratuit) s-a terminat, iar Yahoo le-a amânat („receiving mail too quickly”) și le-a livrat în valuri.
+- **Rezervarea**: fiecare rând se ia cu un UPDATE condiționat (`incercari` = valoarea citită, `trimis_la is null`), care scrie
+  „în lucru <ora>” în `eroare`; expiră după 2 minute. Încercarea se numără la rezervare.
+- **Creditul**: la credit 0 Brevo răspunde „acceptat” dar NU livrează, deci `trimis_la` nu dovedește livrarea.
+  `creditRamas()` (`GET /v3/account`) se verifică înainte; la 0 coada așteaptă următoarea trezire sau butonul din Integrări.
+- Comenzile `sursa = 'selfawb'` nu produc e-mailuri (`construieste`). Livrarea reală se vede doar în jurnalul Brevo.
+
 ## AWB-uri făcute în afara site-ului (15 decembrie 2026, etapa 2, migrarea 65)
 - **CREAREA DE COMENZI E OPRITĂ (15 decembrie 2026, seara, cerut de proprietar)**: prima rulare a umplut lista cu zeci
   de comenzi goale. `lib/awb-externe.ts` cheamă acum `inregistreaza_awb_extern` DOAR când AWB-ul se poate lega de o

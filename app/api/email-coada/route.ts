@@ -20,7 +20,7 @@
 // ============================================================
 import { NextResponse } from "next/server";
 import { sbAdmin, esteEchipa } from "@/lib/supabase";
-import { construieste, trimite, mesajDeTest, type ConfigEmail } from "@/lib/email";
+import { construieste, trimite, mesajDeTest, creditRamas, type ConfigEmail } from "@/lib/email";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
@@ -33,6 +33,14 @@ const PE_TRECERE = 20;
  *  singură, iar reîncercarea la infinit ar arde cota furnizorului. Rândul rămâne
  *  vizibil în coadă, cu eroarea scrisă, ca să se vadă de ce. */
 const MAX_INCERCARI = 5;
+/** Rezervarea unui rând: cât e scris „în lucru <ora>” în `eroare`, altă trecere nu-l atinge.
+ *  DE CE (15 decembrie 2026): 58 de comenzi create deodată au trezit ruta de zeci de ori în
+ *  paralel, toate au citit aceleași rânduri și același anunț a plecat și de 57 de ori.
+ *  Peste 2 minute rezervarea expiră (funcția trăiește cel mult 60s), deci nimic nu se pierde. */
+const IN_LUCRU = "în lucru ";
+const REZERVARE_MS = 120_000;
+const eRezervat = (eroare: string | null) =>
+  !!eroare?.startsWith(IN_LUCRU) && Date.now() - Date.parse(eroare.slice(IN_LUCRU.length)) < REZERVARE_MS;
 
 async function iaConfig(): Promise<ConfigEmail | null> {
   const sb = sbAdmin();
@@ -72,17 +80,34 @@ export async function POST(req: Request) {
     return NextResponse.json({ ok: true, trimise: 0, nota: "Integrarea de e-mail e oprită sau fără cheie; coada rămâne neatinsă." });
   }
 
-  const { data: randuri, error } = await sb
+  // Fără credit, coada așteaptă: Brevo ar accepta mesajul fără să-l livreze.
+  const credit = await creditRamas(cfg);
+  if (credit !== null && credit <= 0) {
+    return NextResponse.json({ ok: true, trimise: 0, nota: "Creditul zilnic Brevo e epuizat; mailurile rămân în coadă și pleacă după ce revine." });
+  }
+
+  const { data, error } = await sb
     .from("email_coada")
-    .select("id,tip,referinta_id,incercari")
+    .select("id,tip,referinta_id,incercari,eroare")
     .is("trimis_la", null)
     .lt("incercari", MAX_INCERCARI)
     .order("id")
-    .limit(PE_TRECERE);
+    .limit(200);
   if (error) return NextResponse.json({ ok: false, eroare: error.message }, { status: 500 });
 
+  const randuri = ((data ?? []) as { id: number; tip: string; referinta_id: number; incercari: number; eroare: string | null }[])
+    .filter((r) => !eRezervat(r.eroare))
+    .slice(0, Math.min(PE_TRECERE, credit ?? PE_TRECERE));
+
   let trimise = 0, sarite = 0, esuate = 0;
-  for (const r of (randuri ?? []) as { id: number; tip: string; referinta_id: number; incercari: number }[]) {
+  for (const r of randuri) {
+    // Rezervă rândul: un singur UPDATE condiționat, deci din treceri paralele reușește una singură.
+    // Tot aici se numără încercarea. Dacă n-a întors rândul, îl are altcineva — se sare.
+    const { data: luat, error: eLuat } = await sb.from("email_coada")
+      .update({ incercari: r.incercari + 1, eroare: IN_LUCRU + new Date().toISOString() })
+      .eq("id", r.id).eq("incercari", r.incercari).is("trimis_la", null).select("id");
+    if (eLuat || !luat?.length) continue;
+
     let mesaj = null;
     let eroare: string | undefined;
     try {
@@ -105,7 +130,6 @@ export async function POST(req: Request) {
       if (rez.ok) {
         await sb.from("email_coada").update({
           trimis_la: new Date().toISOString(), catre: mesaj.catre, eroare: null,
-          incercari: r.incercari + 1,
         }).eq("id", r.id);
         trimise++;
         continue;
@@ -113,9 +137,9 @@ export async function POST(req: Request) {
       eroare = rez.eroare;
     }
 
-    await sb.from("email_coada").update({ incercari: r.incercari + 1, eroare: eroare ?? "eroare necunoscută" }).eq("id", r.id);
+    await sb.from("email_coada").update({ eroare: eroare ?? "eroare necunoscută" }).eq("id", r.id);
     esuate++;
   }
 
-  return NextResponse.json({ ok: true, trimise, sarite, esuate, in_lot: (randuri ?? []).length });
+  return NextResponse.json({ ok: true, trimise, sarite, esuate, in_lot: randuri.length });
 }

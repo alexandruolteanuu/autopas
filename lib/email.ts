@@ -86,6 +86,25 @@ export async function trimite(m: Mesaj, cfg: ConfigEmail): Promise<{ ok: boolean
   }
 }
 
+/**
+ * Câte mailuri mai acceptă azi contul Brevo. `null` = nu se știe (contul nu răspunde sau planul
+ * n-are limită de trimitere): atunci se trimite ca de obicei. Contează fiindcă la credit 0 Brevo
+ * răspunde tot „acceptat”, dar nu livrează — iar rândul din coadă ar părea trimis.
+ */
+export async function creditRamas(cfg: ConfigEmail): Promise<number | null> {
+  if (!cfg.cheie) return null;
+  try {
+    const r = await fetch("https://api.brevo.com/v3/account", {
+      headers: { "api-key": cfg.cheie, accept: "application/json" }, cache: "no-store",
+      signal: AbortSignal.timeout(5000),
+    });
+    if (!r.ok) return null;
+    const d = await r.json();
+    const limite = (Array.isArray(d?.plan) ? d.plan : []).filter((p: any) => p?.creditsType === "sendLimit" && Number.isFinite(p?.credits));
+    return limite.length ? limite.reduce((t: number, p: any) => t + p.credits, 0) : null;
+  } catch { return null; }
+}
+
 // ------------------------------------------------------------
 // ȘABLOANELE
 //
@@ -241,6 +260,8 @@ export async function construieste(tip: string, referintaId: number, cfg: Config
   if (tip === "comanda_client" || tip === "comanda_echipa") {
     const { data: c } = await sb.from("orders").select("*").eq("id", referintaId).maybeSingle();
     if (!c) return null;
+    // Comenzile din borderoul FAN (selfAWB) nu anunță pe nimeni: nu le-a plasat un client.
+    if ((c as any).sursa === "selfawb") return null;
     const { data: linii } = await sb.from("order_items").select("nume,pret,cantitate").eq("order_id", referintaId);
     const items = (linii ?? []) as { nume: string; pret: number; cantitate: number }[];
     const numar = String((c as any).numar ?? "");
