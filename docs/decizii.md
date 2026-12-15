@@ -1202,6 +1202,11 @@ separată despre paleta panoului. Până se rezolvă, scriptul nu poate fi pus �
   `info.reimbursementAwbNumber`, `recipient.name`, `recipient.address.locality`).
 
 ## AWB-uri făcute în afara site-ului (15 decembrie 2026, etapa 2, migrarea 65)
+- **CREAREA DE COMENZI E OPRITĂ (15 decembrie 2026, seara, cerut de proprietar)**: prima rulare a umplut lista cu zeci
+  de comenzi goale. `lib/awb-externe.ts` cheamă acum `inregistreaza_awb_extern` DOAR când AWB-ul se poate lega de o
+  comandă existentă (`cautaComanda`); restul apar doar în mesajul butonului (`neasociate`). Funcția din bază e
+  neschimbată (încă știe să creeze), deci condiția din cod nu se scoate. Comenzile create atunci se șterg cu
+  `scripts/sterge-comenzi-selfawb-azi.sql`. Ce scrie mai jos despre „altfel → comandă” descrie funcția din bază.
 - Seara (Vercel Cron, `vercel.json`: 19:00 UTC = 21:00 iarna / 22:00 vara) + butonul „Verifică AWB-urile de azi” din
   Expedieri: `GET/POST /api/awb-externe` → `lib/awb-externe.ts` citește borderoul FAN (`borderouZi`, `GET /reports/awb`)
   pe ZIUA + ziua DINAINTE și trece fiecare AWB prin `inregistreaza_awb_extern` (doar service_role). Acolo, sub lacăt:

@@ -169,7 +169,7 @@ Reguli pentru migrări noi:
   strice o comandă. Furnizor: Brevo; primirea pe `contact@` = redirecționare ImprovMX → Yahoo.
 - **FAN Courier** (singurul curier, `lib/fancourier.ts`; AWB-ul unei comenzi: DOAR `lib/awb-comanda.ts`): AWB din pagina
   comenzii sau din /admin/expediere-rapida (comandă OLX/telefon + AWB dintr-un buton, `creeaza_comanda_rapida`); AWB-urile făcute în
-  selfAWB vin seara din borderou (`/api/awb-externe`, `CRON_SECRET`) ca comenzi `de_completat`; transportul îl plătește
+  selfAWB se LEAGĂ seara din borderou (`/api/awb-externe`, `CRON_SECRET`) după „AP-…”, fără a crea comenzi (oprit 15.12.2026); transportul îl plătește
   destinatarul (`payment: "recipient"`), **rambursul = `subtotal − reducere`** (nu `total`), conținut „AP-… piese auto” + `costCenter` = nr. comenzii (din 15.12.2026),
   fără opțiuni („Deschidere la livrare" scoasă), kg și colete scrise de operator, dimensiunile opționale,
   localitatea fără diacritice. Fără cost de livrare stabilit, AWB-ul nu se generează. Returul: alt cont

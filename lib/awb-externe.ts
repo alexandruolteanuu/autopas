@@ -1,14 +1,17 @@
 // AWB-URI FĂCUTE ÎN AFARA SITE-ULUI — motorul (migrarea 65).
 // Îl folosesc ceasul de seară (GET /api/awb-externe, Vercel Cron) și butonul din
 // Expedieri (POST). Citește borderoul FAN pe zilele date și trece fiecare AWB prin
-// `inregistreaza_awb_extern` — acolo se decide tot (există / leagă / creează), sub lacăt,
-// deci rularea de mai multe ori nu dublează nimic.
+// `inregistreaza_awb_extern` DOAR dacă se poate LEGA de o comandă existentă (numărul „AP-…”
+// scris pe AWB). Comenzi noi NU se mai creează (oprit de proprietar, 15 decembrie 2026:
+// o singură rulare a umplut lista cu zeci de comenzi goale); restul apar doar în raport.
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { borderouZi } from "./fancourier";
+import { borderouZi, type AwbBorderou } from "./fancourier";
 
 export type RaportAwbExterne = {
-  zile: string[]; citite: number; exista: number; legate: number; create: number;
-  noi: { awb: string; numar: string; rezultat: "legat" | "creat"; nume: string }[];
+  zile: string[]; citite: number; exista: number; legate: number;
+  noi: { awb: string; numar: string; nume: string }[];
+  /** AWB-uri fără comandă în site: doar arătate, nu se scrie nimic pentru ele. */
+  neasociate: { awb: string; nume: string; localitate: string; ramburs: number }[];
   erori: string[];
 };
 
@@ -25,14 +28,39 @@ export function zileDeVerificat(zi?: string): string[] {
   return [ieri.toISOString().slice(0, 10), z];
 }
 
+/**
+ * Ce e de făcut cu un AWB din borderou. Aceleași condiții ca în `inregistreaza_awb_extern`:
+ * funcția din bază ar crea o comandă nouă când nu poate lega, deci se cheamă doar la „de_legat”.
+ */
+async function cautaComanda(sb: SupabaseClient, a: AwbBorderou): Promise<"exista" | "de_legat" | "neasociat" | "eroare"> {
+  const awb = a.awb.replace(/\D/g, "");
+  if (!awb) return "eroare";
+  const { data: are, error: e1 } = await sb.from("orders").select("id").eq("awb", awb).limit(1);
+  if (e1) return "eroare";
+  if (are?.length) return "exista";
+  const ref = `${a.costCenter} ${a.continut}`.match(/AP-\d{4}-\d{5}/)?.[0];
+  if (!ref) return "neasociat";
+  const { data: c, error: e2 } = await sb.from("orders").select("id")
+    .eq("numar", ref).is("sters_la", null).is("awb", null).neq("status", "anulata").limit(1);
+  if (e2) return "eroare";
+  return c?.length ? "de_legat" : "neasociat";
+}
+
 export async function verificaAwbExterne(sb: SupabaseClient, zile: string[]): Promise<RaportAwbExterne> {
-  const rap: RaportAwbExterne = { zile, citite: 0, exista: 0, legate: 0, create: 0, noi: [], erori: [] };
+  const rap: RaportAwbExterne = { zile, citite: 0, exista: 0, legate: 0, noi: [], neasociate: [], erori: [] };
   for (const zi of zile) {
     let lista;
     try { lista = await borderouZi(zi); }
     catch (e) { rap.erori.push(`Borderoul din ${zi}: ${(e as Error).message}`); continue; }
     rap.citite += lista.length;
     for (const a of lista) {
+      const fel = await cautaComanda(sb, a);
+      if (fel === "eroare") { rap.erori.push(`AWB ${a.awb}: comanda n-a putut fi căutată.`); continue; }
+      if (fel === "exista") { rap.exista++; continue; }
+      if (fel === "neasociat") {
+        rap.neasociate.push({ awb: a.awb, nume: a.nume || a.persoanaContact, localitate: a.localitate, ramburs: a.ramburs });
+        continue;
+      }
       const { data, error } = await sb.rpc("inregistreaza_awb_extern", { p: {
         awb: a.awb, data: a.data, cost_center: a.costCenter, continut: a.continut, ramburs: a.ramburs,
         colete: a.colete, greutate: a.greutate, nume: a.nume || a.persoanaContact, telefon: a.telefon,
@@ -41,9 +69,9 @@ export async function verificaAwbExterne(sb: SupabaseClient, zile: string[]): Pr
       const r = data as { ok?: boolean; rezultat?: string; numar?: string; mesaj?: string } | null;
       if (error || !r?.ok) { rap.erori.push(`AWB ${a.awb}: ${error?.message ?? r?.mesaj ?? "eroare necunoscută"}`); continue; }
       if (r.rezultat === "exista") rap.exista++;
-      else if (r.rezultat === "legat" || r.rezultat === "creat") {
-        if (r.rezultat === "legat") rap.legate++; else rap.create++;
-        rap.noi.push({ awb: a.awb, numar: r.numar ?? "", rezultat: r.rezultat, nume: a.nume });
+      else if (r.rezultat === "legat") {
+        rap.legate++;
+        rap.noi.push({ awb: a.awb, numar: r.numar ?? "", nume: a.nume });
       }
     }
   }

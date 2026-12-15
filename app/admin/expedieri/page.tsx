@@ -110,9 +110,10 @@ function ExpedieriInner() {
     setVerific(false);
     if (!j?.raport) { setMsg(j?.eroare ?? "Verificarea n-a mers. Încearcă din nou."); return; }
     const x = j.raport;
-    setMsg(`Borderoul FAN (${x.zile.join(", ")}): ${x.citite} AWB-uri, ${x.exista} știute deja, ${x.legate} legate de comenzi, ${x.create} comenzi noi „de completat”.`
+    setMsg(`Borderoul FAN (${x.zile.join(", ")}): ${x.citite} AWB-uri, ${x.exista} știute deja, ${x.legate} legate de comenzi, ${x.neasociate.length} fără comandă în site (nu s-a creat nimic pentru ele).`
+      + (x.neasociate.length ? ` Fără comandă: ${x.neasociate.map((a: { awb: string; nume: string; localitate: string }) => `${a.awb} (${a.nume}, ${a.localitate})`).join(" · ")}.` : "")
       + (x.erori.length ? ` Erori: ${x.erori.join(" · ")}` : ""));
-    if (x.create) setTab("de_completat"); else incarca();
+    incarca();
   }
 
   const perCurier = curieri.map((c) => ({ ...c, n: orders.filter((o) => o.curier === c.id).length }));
