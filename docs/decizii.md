@@ -1217,3 +1217,32 @@ separată despre paleta panoului. Până se rezolvă, scriptul nu poate fi pus �
 - Banda galbenă din panou + clopoțelul: „N AWB-uri făcute în afara site-ului — completează piesele”.
 - NEVERIFICAT pe contul real: dacă borderoul mai arată AWB-urile șterse din selfAWB (atunci ar apărea comenzi
   „de completat” de anulat de mână).
+
+## Decontări FAN (15 decembrie 2026, etapa 3, migrarea 66)
+- **Surse**: (A) fișierul de pe e-mail („EmailCC…26121401.xls” = TEXT cu TAB, CRLF; AWB cu apostrof în față;
+  data dd.mm.yyyy; data viramentului din ultimele 8 cifre ale numelui: aa ll zz nn); (B) API-ul,
+  `GET /reports/bank-transfers` pe o zi — un decont pe fiecare `transferDate`. Ceas: Vercel Cron 06:00 UTC
+  (ieri și alaltăieri) + „Sincronizează acum” cu data aleasă.
+- **Un singur motor**: `lib/fan-decont.mjs` (parsare + potrivirea sigură + propunerile), testat de
+  `scripts/verifica-fan-decont.mjs` (singurul test automat cerut). **Banii se compară DOAR în bază**:
+  `ramburs_asteptat(orders)` = rambursul de pe AWB, altfel `subtotal − reducere`; egal → `potrivit`, altfel
+  `diferenta_suma` (cu ambele sume în observație). Propunerile din rută ordonează după aceeași regulă, doar ca afișare.
+- **Potrivirea**: (1) AWB identic pe comandă; (2) „AP-…” în conținut / centru de cost; (3) altfel `neasociat` +
+  propuneri (comenzi fără ramburs încasat, ultimele 60 de zile: nume asemănător ≥ 50% din cuvinte, fără diacritice,
+  ordinea ignorată, SAU aceeași sumă la ±3 zile de data AWB) — confirmare cu un clic sau căutare manuală.
+- **Nu se dublează**: decontul e unic pe (data, sursă, nr. colete, total); AWB-ul e unic în toate decontările —
+  același virament adus pe cealaltă cale (fișier ↔ API) e recunoscut; o suprapunere parțială e REFUZATĂ (de lămurit).
+  Totalul din antet trebuie să fie egal cu suma liniilor, altfel importul e refuzat (fișier tăiat).
+- La potrivire comanda primește `ramburs_incasat_la` (data viramentului) și `fan_decont_id`, plus o notă în jurnal.
+- **Export Excel** (o foaie pe decont): `.xlsx` real, scris fără librărie (`lib/xlsx-simplu.ts`, ZIP fără compresie),
+  verificat cu openpyxl (diacritice, `&`/`<`, numere, nume de foi duble).
+- **Drepturi**: citire și scriere doar admin + contabil (`is_facturare`); importul și de pe server (`service_role`).
+- **Datele clienților**: fișierele din `docs/fan-samples/` NU se comit (`.gitignore`).
+
+## Etapa 4 (NEîncepută — doar notat, 15 decembrie 2026): încasările în SAGA
+Verificat în cod: clientul SAGA (`lib/saga-api.mjs`) folosește doar `POST /Import` (fișier XML, după prefixul
+numelui: `F_…` facturi; NIR-urile ca document de intrare) și `GET /Situatii/GetArticol`. Nu există în proiect
+nicio documentație SAGA despre un import de ÎNCASĂRI (chitanțe / extras de bancă). De lămurit înainte de cod:
+(1) dacă SAGA WEB acceptă la `/Import` un XML de încasări și în ce format (de cerut documentația lor);
+(2) cu contabila: încasarea se înregistrează pe factură sau pe extrasul de bancă (contul 5125 / 461 FAN?);
+(3) data încasării = data viramentului (`fan_decontari.data_virament`). Până atunci contabila lucrează cu exportul Excel.

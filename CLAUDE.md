@@ -87,14 +87,14 @@ Rulare manuală în Supabase, o singură dată fiecare, în ordine:
 48. `saga-export.sql` -> 49. `saga-facturi.sql` -> 50. `saga-articole.sql` -> 51. `saga-emitere.sql` ->
 52. `saga-api.sql` -> 53. `saga-stornare.sql` -> 54. `saga-refacturare.sql` -> 55. `comenzi-sterse.sql` ->
 56. `olx-conexiune.sql` -> 57. `olx-anunturi.sql` -> 58. `olx-coada.sql` -> 59. `olx-coada-ceas.sql` ->
-60. `saga-emitere-un-buton.sql` -> 61. `nir.sql` -> 62. `nir-saga.sql` -> 64. `expediere-rapida.sql` -> 65. `awb-externe.sql`
+60. `saga-emitere-un-buton.sql` -> 61. `nir.sql` -> 62. `nir-saga.sql` -> 64. `expediere-rapida.sql` -> 65. `awb-externe.sql` -> 66. `decontari-fan.sql`
   (63 = `nir-nomenclator-44.sql`, pe ramura `nir-saga`)
 
-- Idempotente (se pot re-rula oricând): 6, 7, 9–62, 64, 65. NU sunt idempotente: 1–5, 8.
+- Idempotente (se pot re-rula oricând): 6, 7, 9–62, 64–66. NU sunt idempotente: 1–5, 8.
 - **Aplicate pe producție: 1–45, 47–58, 60, 61 și 62** (62 confirmată pe 11 dec. 2026: `nir_incercari` există).
   **46 e scrisă, NErulată** (AWB de retur; așteaptă contul ocazional FAN). **59 e scrisă, NErulată** (ceasul
-  pg_cron al cozii OLX). **64 e RULATĂ** (15 dec. 2026, Expediere rapidă); **65 e scrisă, NErulată** (AWB-uri din afara
-  site-ului); ambele pe ramura `fan-expedieri-decontari`.
+  pg_cron al cozii OLX). **64 și 65 sunt RULATE** (15 dec. 2026: Expediere rapidă, AWB-uri din afara site-ului); **66 e scrisă,
+  NErulată** (Decontări FAN); toate pe ramura `fan-expedieri-decontari`.
 - Detaliile fiecăreia: **`docs/migrari.md`**.
 
 Reguli pentru migrări noi:
@@ -175,6 +175,9 @@ Reguli pentru migrări noi:
   localitatea fără diacritice. Fără cost de livrare stabilit, AWB-ul nu se generează. Returul: alt cont
   (ocazional); din /formular-retur AWB-ul de retur se generează AUTOMAT, fără cont și fără confirmare
   (`app/api/retur`, `lib/retur.ts`; plata după motiv) — `docs/fancourier-retur.md`.
+- **Decontări FAN** (`/admin/decontari-fan`, migrarea 66, admin + contabil): fișierul de pe e-mail sau API-ul
+  `bank-transfers` → un singur motor, `lib/fan-decont.mjs`; banii se compară DOAR în bază (`ramburs_asteptat`);
+  AWB unic în decontări. Fișierele de decont (date de clienți) stau în `docs/fan-samples/`, necomise.
 - **SAGA**: facturarea se face din aplicație, prin API-ul SAGA (`lib/saga-*.mjs`; singurul loc cu cheia:
   `lib/saga-api.mjs`). „Emite factura" emite și trimite automat; greșelile se corectează prin storno.
   După o factură emisă MANUAL în SAGA se actualizează numărul următor în Facturi → Setări serie.

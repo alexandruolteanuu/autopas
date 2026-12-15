@@ -16,7 +16,7 @@ Mutat din CLAUDE.md la 24 noiembrie 2026 (fișierul depășea 150.000 de caracte
 36. `email-automat.sql` -> 37. `dezro.sql` -> 38. `piesa-vanduta-ramane.sql` ->
 39. `dezro-automat.sql` -> 40. `senzori-auto-despartire.sql` -> 41. `observatii-comanda.sql` ->
 42. `sugestie-clasificare.sql` -> 43. `awb-fancourier.sql` -> 44. `nomenclator-fan.sql` ->
-45. `transport-incasat-de-fan.sql` -> 46. `retur-fan.sql` -> 47. `saga-calcul.sql` -> 48. `saga-export.sql` -> 49. `saga-facturi.sql` -> 50. `saga-articole.sql` -> 51. `saga-emitere.sql` -> 52. `saga-api.sql` -> 53. `saga-stornare.sql` -> 54. `saga-refacturare.sql` -> 55. `comenzi-sterse.sql` -> 56. `olx-conexiune.sql` -> 57. `olx-anunturi.sql` -> 58. `olx-coada.sql` -> 59. `olx-coada-ceas.sql` -> 60. `saga-emitere-un-buton.sql` -> 61. `nir.sql` -> 62. `nir-saga.sql` -> 64. `expediere-rapida.sql` -> 65. `awb-externe.sql` (63 = `nir-nomenclator-44.sql`, pe ramura `nir-saga`)
+45. `transport-incasat-de-fan.sql` -> 46. `retur-fan.sql` -> 47. `saga-calcul.sql` -> 48. `saga-export.sql` -> 49. `saga-facturi.sql` -> 50. `saga-articole.sql` -> 51. `saga-emitere.sql` -> 52. `saga-api.sql` -> 53. `saga-stornare.sql` -> 54. `saga-refacturare.sql` -> 55. `comenzi-sterse.sql` -> 56. `olx-conexiune.sql` -> 57. `olx-anunturi.sql` -> 58. `olx-coada.sql` -> 59. `olx-coada-ceas.sql` -> 60. `saga-emitere-un-buton.sql` -> 61. `nir.sql` -> 62. `nir-saga.sql` -> 64. `expediere-rapida.sql` -> 65. `awb-externe.sql` -> 66. `decontari-fan.sql` (63 = `nir-nomenclator-44.sql`, pe ramura `nir-saga`)
 Idempotente (se pot re-rula oricând): 6, 7, 9–62.
 NU sunt încă idempotente: 1–5, 8.
 **Aplicate pe producție: 1–45 și 47–55. 46 e scrisă, NErulată** (așteaptă contul ocazional FAN).
@@ -264,9 +264,19 @@ are gardă de amprentă. Pre-verificare: `scripts/pre-verifica-expediere-rapida.
 REZULTAT OK = 7 verificări): `scripts/verifica-expediere-rapida.sql`; anulare: `scripts/anuleaza-expediere-rapida.sql`
 (refuză dacă există comenzi cu sursa ≠ site). Codul ramurii cere migrarea ÎNAINTE de push pe `main`.
 
-65 (`awb-externe.sql`, ramura `fan-expedieri-decontari`, 15 decembrie 2026) — **scrisă, NErulată**: indexul unic
+65 (`awb-externe.sql`, ramura `fan-expedieri-decontari`, 15 decembrie 2026) — **RULATĂ pe producție la 15 decembrie 2026** (raportat de proprietar): indexul unic
 `orders_awb_unic`, `inregistreaza_awb_extern(jsonb)` (security definer, DOAR service_role — revocată și de la
 authenticated) și `completeaza_comanda_selfawb(bigint, jsonb)` (`is_staff()`). Status nou folosit: `de_completat`
 (coloana `status` n-are constrângere de valori). Nu rescrie nicio funcție existentă. Pre-verificare (dublurile de AWB):
 `scripts/pre-verifica-awb-externe.sql`; test (tranzacție anulată, REZULTAT OK = 6 verificări):
 `scripts/verifica-awb-externe.sql`; anulare (comenzile selfawb rămân): `scripts/anuleaza-awb-externe.sql`.
+
+66 (`decontari-fan.sql`, ramura `fan-expedieri-decontari`, 15 decembrie 2026) — **scrisă, NErulată**: tabelele
+`fan_decontari` (unic pe data + sursă + colete + total) și `fan_decont_linii` (AWB unic), coloanele
+`orders.ramburs_incasat_la` / `orders.fan_decont_id`, funcțiile `ramburs_asteptat(orders)` (și câmp calculat în
+PostgREST), `decont_leaga_linie` (internă, fără drept de execuție din afară), `importa_decont_fan`,
+`asociaza_linie_decont`, `ignora_linie_decont`, view-ul `fan_decontari_rezumat`. RLS: citire `is_facturare()`, fără
+politici de scriere. Nu rescrie nicio funcție existentă. Pre-verificare: `scripts/pre-verifica-decontari-fan.sql`; test
+(tranzacție anulată, REZULTAT OK = 6 verificări): `scripts/verifica-decontari-fan.sql`; anulare (refuză dacă există
+decontări): `scripts/anuleaza-decontari-fan.sql`. Local, în Docker, 64–66 de două ori + cele trei teste + concurența
+de bază a importului: `scripts/verifica-fan-local.sh`.

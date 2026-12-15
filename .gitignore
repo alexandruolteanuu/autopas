@@ -28,3 +28,7 @@ dbg*.mjs
 # comit niciodată. Bara din față: doar folderul din rădăcină.
 /.backup/
 olx-potriviri-propuse.json
+
+# Deconturile FAN primite pe e-mail: au numele și localitățile clienților — NU se comit.
+# Testul scripts/verifica-fan-decont.mjs le citește de aici, local.
+/docs/fan-samples/

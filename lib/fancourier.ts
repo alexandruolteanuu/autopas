@@ -345,6 +345,24 @@ export async function borderouZi(date: string, cfg?: ConfigFan): Promise<AwbBord
   return tot;
 }
 
+/**
+ * Viramentele FAN pe o zi (`GET /reports/bank-transfers`, `date` = YYYY-MM-DD): rândurile brute
+ * (`info` + `recipient`), toate paginile. Le citește lib/fan-decont.mjs (`decontariDinApi`).
+ */
+export async function viramenteZi(date: string, cfg?: ConfigFan): Promise<any[]> {
+  cfg = cfg ?? await configFan();
+  if (!cfg.clientId || !cfg.user || !cfg.parola)
+    throw new EroareFan("FAN Courier nu e configurat. Completează contul în Admin → Integrări.");
+  const tot: any[] = [];
+  for (let page = 1; page <= 100; page++) {
+    const d = await cere(cfg, "/reports/bank-transfers", { query: { clientId: cfg.clientId, date, perPage: "100", page: String(page) } });
+    const rand: any[] = Array.isArray(d?.data) ? d.data : [];
+    tot.push(...rand);
+    if (rand.length < 100 || tot.length >= (Number(d?.total) || 0)) break;
+  }
+  return tot;
+}
+
 /** Butonul „Verifică conexiunea” din Integrări: autentificarea + serviciile contului. */
 export async function verificaConexiunea(): Promise<{ servicii: string[]; cfg: ConfigFan }> {
   const cfg = await configFan();

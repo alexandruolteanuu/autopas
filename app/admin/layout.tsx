@@ -36,6 +36,8 @@ const MENIU = [
   { href: "/admin/expedieri", t: "Expedieri (AWB)", ic: "⇥", roluri: ["admin", "operator"] },
   { href: "/admin/clienti", t: "Clienți", ic: "☺", roluri: ["admin", "operator"] },
   { href: "/admin/facturi", t: "Facturi", ic: "▤", roluri: ["admin", "contabil"] },
+  // Rambursul virat de FAN, colet cu colet ↔ comenzi ↔ facturi (migrarea 66).
+  { href: "/admin/decontari-fan", t: "Decontări FAN", ic: "⇄", roluri: ["admin", "contabil"] },
   // NIR-urile (docs/nir-saga.md): doar adminul le face.
   { href: "/admin/nir", t: "NIR-uri", ic: "▧", roluri: ["admin"] },
   { href: "/admin/rapoarte", t: "Rapoarte", ic: "◫", roluri: ["admin"] },
