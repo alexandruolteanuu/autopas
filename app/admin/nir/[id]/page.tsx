@@ -3,7 +3,8 @@
 // NIR — crearea, editarea (cât e ciornă), validarea și anularea unui NIR (docs/nir-saga.md).
 //
 // Formularul e un flux scurt, în 4 pași: 1. de la cine · 2. mașina · 3. piesele · 4. semnăturile.
-//   · Piesele: toate articolele active din nomenclator sunt deja pe ecran — adminul doar pune cantitatea
+//   · Piesele: toate articolele active din nomenclator sunt deja pe ecran, în ordine alfabetică, cu
+//     căutare (denumire sau cod) — adminul doar pune cantitatea
 //     (+ / −). Rândurile fără cantitate nu se salvează.
 //   · Prețul: implicit se ÎMPARTE AUTOMAT prețul mașinii pe bucăți; un preț scris de mână trece pe
 //     „prețuri de mână” (cu butonul „Potrivește totalul la prețul mașinii”).
@@ -43,6 +44,7 @@ const txt = (v: unknown) => (v === null || v === undefined ? "" : String(v));
 // Numerele venite din bază („10.5000”) se arată fără zerourile de la coadă.
 const nr = (v: unknown) => (v === null || v === undefined ? "" : String(v).replace(/(\.\d*?)0+$/, "$1").replace(/\.$/, ""));
 const dataRo = (v: string) => (v ? v.split("-").reverse().join(".") : "");
+const alfabetic = (x: { denumire: string }, y: { denumire: string }) => x.denumire.localeCompare(y.denumire, "ro");
 const linieDin = (a: Articol): Linie => ({ nomenclator_id: a.id, denumire: a.denumire, cod_saga: a.cod_saga, um: a.um,
   cant_document: "", cant_receptionata: "", pret: "", observatii: "" });
 const pusa = (l: Linie) => l.cant_receptionata.trim() !== "";
@@ -79,7 +81,8 @@ export default function PaginaNir() {
         .order("id", { ascending: false }), { eticheta: "mașinile" }).catch(() => [] as Vehicul[]),
     ]);
     setVehicule(veh);
-    const active = nom.filter((a) => a.activ);
+    // Piesele apar în ordine alfabetică (și cele adăugate mai târziu din nomenclator).
+    const active = nom.filter((a) => a.activ).sort(alfabetic);
 
     if (nou) {
       // Ce se repetă: comisia și „primit în gestiune” din ultimul NIR, gestiunea din setările NIR.
@@ -114,7 +117,7 @@ export default function PaginaNir() {
       cod_saga: x.cod_saga, um: x.um, cant_document: nr(x.cant_document), cant_receptionata: nr(x.cant_receptionata),
       pret: nr(x.pret), observatii: txt(x.observatii) }));
     const deja = new Set(salvate.map((x) => x.nomenclator_id));
-    setLinii(n.status === "draft" ? [...salvate, ...active.filter((a) => !deja.has(a.id)).map(linieDin)] : salvate);
+    setLinii(n.status === "draft" ? [...salvate, ...active.filter((a) => !deja.has(a.id)).map(linieDin)].sort(alfabetic) : salvate);
     setStare({ status: n.status, numar: n.numar, total: Number(n.total), motiv_anulare: n.motiv_anulare,
       saga_eroare: n.saga_eroare, validat_la: n.validat_la, anulat_la: n.anulat_la });
     setIstoric((h ?? []) as Istoric[]);
