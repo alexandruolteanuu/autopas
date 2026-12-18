@@ -1,0 +1,10 @@
+body { font: 14px/1.45 system-ui, sans-serif; color: #1d2126; margin: 0; padding: 16px; }
+h1 { font-size: 16px; margin: 0 0 10px; }
+label { display: block; font-weight: 600; margin: 12px 0 4px; }
+input { width: 100%; box-sizing: border-box; padding: 9px; border: 2px solid #c9ced6; border-radius: 8px; font: inherit; }
+button { padding: 9px 16px; border: 0; border-radius: 8px; background: #1d2126; color: #fff; font: inherit; font-weight: 600; cursor: pointer; }
+button.alt { background: #e7eaee; color: #1d2126; }
+.punct { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 6px; background: #b58900; }
+.verde { background: #1a7f37; } .rosu { background: #c62828; }
+.mic { color: #5b6470; font-size: 12px; }
+.rand { display: flex; gap: 8px; margin-top: 12px; }

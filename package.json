@@ -5,7 +5,8 @@
   "scripts": {
     "dev": "next dev",
     "build": "next build",
-    "start": "next start"
+    "start": "next start",
+    "extensie:zip": "rm -f extensie-ofertare.zip && zip -qr extensie-ofertare.zip extensie-ofertare && echo Gata: extensie-ofertare.zip"
   },
   "dependencies": {
     "@supabase/supabase-js": "^2.45.0",

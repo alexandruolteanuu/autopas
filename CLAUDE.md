@@ -96,7 +96,7 @@ Rulare manuală în Supabase, o singură dată fiecare, în ordine:
   teste REZULTAT OK, raportate de proprietar). **67 e RULATĂ** (18 dec. 2026: sursele pieseauto.ro / dez.ro
   la Comandă rapidă; test REZULTAT OK, raportat de proprietar).
   **63 e scrisă, NErulată** (nomenclatorul NIR la 44 de articole; codul merge și fără ea).
-  **68 e scrisă, NErulată** (ofertare pieseauto.ro, ramura `pieseauto-ofertare`; `docs/pieseauto-ofertare.md`).
+  **68 e RULATĂ** (18 dec. 2026: ofertare pieseauto.ro; test REZULTAT OK, raportat de proprietar).
 - Detaliile fiecăreia: **`docs/migrari.md`**.
 
 Reguli pentru migrări noi:
@@ -162,6 +162,10 @@ Reguli pentru migrări noi:
   ID-ul (`sursa_id` sau 1.000.000.000.000 + `products.id`) NU se schimbă niciodată. Vândutele pleacă cu
   cantitate 0. Importul DIN ei e doar din CSV; **nu le ocolim blocarea** (fără proxy / alt IP) — ciornele se
   completează din browserul operatorului („Preia în Autopas"). Paginile lor merg doar pe HTTP/2.
+- **Cererile de pe pieseauto.ro** (`docs/pieseauto-ofertare.md`): le citește extensia de Chrome din `extensie-ofertare/`, din contul
+  firmei; site-ul le primește în `/api/pa-extensie` (token de dispozitiv, în bază doar amprenta). Selectorii lor stau DOAR în
+  `extensie-ofertare/parser.js`. Extensia nu ocolește nicio verificare: la CAPTCHA / delogare / pagină necunoscută se oprește.
+  Modul actual: „observare” (nu trimite oferte). Paginile salvate (`docs/pieseauto-samples/`) au date de cumpărători: nu se comit.
 - **Un singur motor pe integrare** (`lib/import/`, `lib/dezro/`, `lib/olx-*`): scriptul și ruta îl folosesc
   pe același; nicio regulă nu stă în altă parte.
 - **dez.ro și OLX** se sincronizează printr-o coadă scrisă de triggere pe `products`; ce e de făcut se decide

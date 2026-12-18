@@ -1,14 +1,14 @@
 # Ofertare la cererile de pe pieseauto.ro — planul și Etapa 0
 
 Cerința completă: `docs/PROMPT_PIESEAUTO_OFERTARE.md`. Ramura: `pieseauto-ofertare` (nu `main`).
-**Starea (18 decembrie 2026): planul e APROBAT. Migrarea 68 e scrisă și testată local, NErulată. Urmează paginile salvate.**
+**Starea (18 decembrie 2026): planul e APROBAT, migrarea 68 e RULATĂ, Etapa 1 e GATA pe ramură, NEpublicată
+(așteaptă OK-ul proprietarului pe textul din politica de confidențialitate).**
 
 Decizii (proprietarul, 18 decembrie 2026): VIN-ul și localitatea se șterg după 90 de zile; ignorarea automată a mărcilor
 lipsă rămâne OPRITĂ implicit; adresa pentru alerte a fost dată și se pune în
 `pa_setari.email_alerte`, nu în cod (repo-ul nu ține adrese personale).
 
-De făcut înainte ca extensia să citească cereri reale: politica de confidențialitate (regula din CLAUDE.md) — seria de șasiu
-și localitatea din cererile pieseauto.ro, păstrate 90 de zile.
+Politica de confidențialitate (`lib/legal.ts`): textul despre cererile pieseauto.ro e scris pe ramură; se publică odată cu Etapa 1.
 
 ## Etapa 0.1 — legătura piesă ↔ anunț pieseauto.ro
 
@@ -101,3 +101,17 @@ Primite: lista `nl=3` paginile 1 și 2, `nl=4`, o cerere cu serie de șasiu, una
 - O cerere pusă la „Ofertez mai târziu” rămâne și în `nl=3` (`.action-offer-later.is-selected`).
 - „Nu sunt rezultate pentru căutarea efectuată.” = listă goală în regulă (văzută pe `nl=4`).
 - **Neclar:** `nl=4` era goală, deci nu știm cum arată o cerere la care am ofertat deja.
+
+## Etapa 1 — extensia citește, site-ul salvează
+
+- `extensie-ofertare/`: `fundal.js` (turul la 2 minute, tabul de lucru, oprirea), `parser.js` (singurul loc cu selectorii lor),
+  popup și opțiuni. Arhiva: `npm run extensie:zip`. La orice schimbare se crește `version` din `manifest.json`.
+- Turul: puls la site → lista `nl=3` (2 pagini la prima pornire, apoi până la cereri știute, cel mult 4) → cel mult 8 pagini
+  de cerere, la 6 secunde una de alta, alese de site (cele mai noi fără detalii, din ultima zi).
+- Se oprește singură la CAPTCHA, delogare, 403 / 429 și la 3 pagini de neînțeles la rând; repornirea o face omul, din extensie.
+  Oprită, nu mai deschide pieseauto.ro, dar spune site-ului că e oprită.
+- `/api/pa-extensie` (token `pa_…`, în bază doar SHA-256): `puls`, `lista`, `detalii`, `eroare`; frână de 60 de cereri pe minut
+  pe instanță. `/api/pa-dispozitive` (admin): token nou, revocare. Verificarea datelor: `lib/pa-date.mjs`.
+- Vânzări → „Cereri pieseauto”: lista, filtrele, comutatorul, dispozitivele, pașii de instalare.
+- `pa_cereri_piese` rămâne goală: desfacerea textului în piese ține de potrivire (Etapa 2).
+- Nu se preia nimic despre cumpărător, nici codul lui din linkuri.
