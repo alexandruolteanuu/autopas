@@ -1,7 +1,13 @@
 # Ofertare la cererile de pe pieseauto.ro — planul și Etapa 0
 
 Cerința completă: `docs/PROMPT_PIESEAUTO_OFERTARE.md`. Ramura: `pieseauto-ofertare` (nu `main`).
-**Starea (18 decembrie 2026): planul așteaptă OK-ul proprietarului. Nimic construit, nicio migrare scrisă.**
+**Starea (18 decembrie 2026): planul e APROBAT. Migrarea 68 e scrisă și testată local, NErulată. Urmează paginile salvate.**
+
+Decizii (proprietarul, 18 decembrie 2026): VIN-ul și localitatea se șterg după 90 de zile; ignorarea automată a mărcilor
+lipsă rămâne OPRITĂ implicit; alertele merg pe o adresă Gmail — adresa NU a fost dată încă (`pa_setari.email_alerte` gol).
+
+De făcut înainte ca extensia să citească cereri reale: politica de confidențialitate (regula din CLAUDE.md) — seria de șasiu
+și localitatea din cererile pieseauto.ro, păstrate 90 de zile.
 
 ## Etapa 0.1 — legătura piesă ↔ anunț pieseauto.ro
 
