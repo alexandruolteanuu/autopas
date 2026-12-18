@@ -165,7 +165,7 @@ Reguli pentru migrări noi:
 - **Cererile de pe pieseauto.ro** (`docs/pieseauto-ofertare.md`): le citește extensia de Chrome din `extensie-ofertare/`, din contul
   firmei; site-ul le primește în `/api/pa-extensie` (token de dispozitiv, în bază doar amprenta). Selectorii lor stau DOAR în
   `extensie-ofertare/parser.js`. Extensia nu ocolește nicio verificare: la CAPTCHA / delogare / pagină necunoscută se oprește.
-  Modul actual: „observare” (nu trimite oferte). Paginile salvate (`docs/pieseauto-samples/`) au date de cumpărători: nu se comit.
+  Potrivirea cu stocul: DOAR `lib/pa-potrivire.mjs` (orice nesiguranță = „revizuire”, nu „auto”). Modul actual: „observare” (nu trimite oferte). Paginile salvate (`docs/pieseauto-samples/`) au date de cumpărători: nu se comit.
 - **Un singur motor pe integrare** (`lib/import/`, `lib/dezro/`, `lib/olx-*`): scriptul și ruta îl folosesc
   pe același; nicio regulă nu stă în altă parte.
 - **dez.ro și OLX** se sincronizează printr-o coadă scrisă de triggere pe `products`; ce e de făcut se decide

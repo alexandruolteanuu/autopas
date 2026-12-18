@@ -1,40 +1,65 @@
 "use client";
 // CERERI PIESEAUTO — cererile cumpărătorilor de pe pieseauto.ro, citite de extensia de Chrome (migrarea 68).
-// Acum doar „observare”: se văd cererile; potrivirea cu stocul și ofertele vin în etapele următoare
-// (docs/pieseauto-ofertare.md). Dispozitivele și comutatorul le vede doar adminul (RLS).
+// Cererile se potrivesc singure cu stocul (lib/pa-potrivire.mjs); aici se vede ce am putea oferta și de ce.
+// Nu se trimite nicio ofertă: vine în etapa următoare (docs/pieseauto-ofertare.md). Dispozitivele și comutatorul le vede doar adminul (RLS).
 import { useCallback, useEffect, useRef, useState } from "react";
 import { sbBrowser, scrieVerificat } from "@/lib/supabase";
+import { lei } from "@/lib/format";
 
 type Cerere = { id: number; url: string; grup_id: string | null; titlu: string | null; descriere: string | null; masina_text: string | null;
   categorie_pieseauto: string | null; vin: string | null; oras: string | null; judet: string | null; tip_dorit: string | null;
-  nr_oferte: number; stare_noastra: string; prima_vazuta_la: string; detalii_la: string | null };
+  nr_oferte: number; stare_noastra: string; prima_vazuta_la: string; detalii_la: string | null; pa_cereri_piese: Ceruta[] };
+type Potrivire = { scor: number; decizie: string; motive: { ok: boolean; t: string }[];
+  products: { id: number; slug: string; nume: string; pret_lei: number; stoc: number; publicat: boolean; cod_intern: string | null } | null };
+type Ceruta = { id: number; text: string; pa_potriviri: Potrivire[] };
 type Dispozitiv = { id: number; nume: string; stare: string; stare_detalii: string | null; versiune_extensie: string | null; ultima_activitate: string | null };
 type Setari = { pornit: boolean; mod: string; verificare_secunde: number };
 
 const STARI: Record<string, [string, string]> = {
-  noua: ["Nouă", "bg-blue-100 text-blue-800"], de_revizuit: ["De revizuit", "bg-yellow-100 text-yellow-800"],
+  noua: ["Nouă", "bg-blue-100 text-blue-800"], de_revizuit: ["Avem piese", "bg-yellow-100 text-yellow-800"],
   ofertata: ["Ofertată", "bg-green-100 text-green-800"], ignorata: ["Ignorată", "bg-gray-100 text-gray-700"], eroare: ["Nu mai există", "bg-red-100 text-red-700"],
 };
-const MODURI: Record<string, string> = { observare: "observare — doar citește cererile", un_click: "ofertare cu un click", automat: "automat" };
+const MODURI: Record<string, string> = { observare: "observare — citește și potrivește, nu trimite oferte", un_click: "ofertare cu un click", automat: "automat" };
 const PE_PAGINA = 50;
 const ora = (d: string) => new Date(d).toLocaleString("ro-RO", { timeZone: "Europe/Bucharest", day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" });
 const acumCat = (d: string) => { const m = Math.floor((Date.now() - Date.parse(d)) / 60_000); return m < 1 ? "acum" : m < 60 ? `acum ${m} min` : m < 1440 ? `acum ${Math.floor(m / 60)} h` : ora(d); };
 const CAMP = "rounded-lg border-2 border-line px-2.5 py-1.5 text-sm";
 const BUTON = "rounded-xl border-2 border-line px-4 py-1.5 text-sm font-semibold hover:border-acc disabled:opacity-40";
 
-async function cere(body: object): Promise<any> {
+async function cere(body: object, ruta = "/api/pa-dispozitive"): Promise<any> {
   const { data } = await sbBrowser()!.auth.getSession();
   try {
-    const r = await fetch("/api/pa-dispozitive", { method: "POST", headers: { "Content-Type": "application/json", Authorization: `Bearer ${data.session?.access_token ?? ""}` }, body: JSON.stringify(body) });
+    const r = await fetch(ruta, { method: "POST", headers: { "Content-Type": "application/json", Authorization: `Bearer ${data.session?.access_token ?? ""}` }, body: JSON.stringify(body) });
     return await r.json();
   } catch { return { ok: false, eroare: "Serverul n-a răspuns. Încearcă din nou." }; }
+}
+
+/** Piesele noastre pentru o piesă cerută, cu tot ce trebuie verificat înainte de a oferta. */
+function Potriviri({ c, cuText }: { c: Ceruta; cuText: boolean }) {
+  const lista = [...c.pa_potriviri].filter((p) => p.products).sort((a, b) => Number(b.scor) - Number(a.scor));
+  if (!lista.length) return null;
+  return (
+    <div className="mt-2 rounded-lg border border-line bg-paper p-2.5 space-y-2">
+      {cuText && <p className="text-xs text-mut">Pentru „{c.text}”:</p>}
+      {lista.map((p) => {
+        const pr = p.products!, vanduta = !pr.publicat || pr.stoc <= 0;
+        return (
+          <div key={pr.id} className="text-sm">
+            <a href={`/piese/${pr.slug}`} target="_blank" rel="noopener noreferrer" className={`font-semibold hover:underline ${vanduta ? "line-through text-mut" : ""}`}>{pr.nume}</a>
+            <span className="block text-xs"><b>{lei(Number(pr.pret_lei))}</b> · {pr.cod_intern ?? `#${pr.id}`} · {vanduta ? <b className="text-red-700">nu mai e în stoc</b>
+              : p.decizie === "auto" ? <b className="text-green-800">potrivire sigură</b> : <>potrivire {Math.round(Number(p.scor))}%</>}</span>
+            {p.motive.some((m) => !m.ok) && <span className="block text-xs text-mut">De verificat: {p.motive.filter((m) => !m.ok).map((m) => m.t).join("; ")}</span>}
+          </div>);
+      })}
+    </div>);
 }
 
 export default function CereriPieseauto() {
   const [lista, setLista] = useState<Cerere[] | null>(null);
   const [total, setTotal] = useState(0);
   const [cate, setCate] = useState(PE_PAGINA);
-  const [stare, setStare] = useState("");
+  const [stare, setStare] = useState("de_revizuit");
+  const [formular, setFormular] = useState<number | null>(null);
   const [cauta, setCauta] = useState("");
   const [doarVin, setDoarVin] = useState(false);
   const [disp, setDisp] = useState<Dispozitiv[]>([]);
@@ -50,21 +75,23 @@ export default function CereriPieseauto() {
   const incarca = useCallback(async () => {
     const sb = sbBrowser(); if (!sb) return;
     const nr = ++cererea.current;
-    let c = sb.from("pa_cereri").select("id,url,grup_id,titlu,descriere,masina_text,categorie_pieseauto,vin,oras,judet,tip_dorit,nr_oferte,stare_noastra,prima_vazuta_la,detalii_la", { count: "exact" });
+    let c = sb.from("pa_cereri").select("id,url,grup_id,titlu,descriere,masina_text,categorie_pieseauto,vin,oras,judet,tip_dorit,nr_oferte,stare_noastra,prima_vazuta_la,detalii_la,pa_cereri_piese(id,text,pa_potriviri(scor,decizie,motive,products(id,slug,nume,pret_lei,stoc,publicat,cod_intern)))", { count: "exact" });
     if (stare) c = c.eq("stare_noastra", stare);
     if (doarVin) c = c.not("vin", "is", null);
     // Doar litere, cifre, spații și cratime: restul au înțeles special în filtrul PostgREST.
     for (const q of cauta.replace(/[^0-9A-Za-zÀ-žȘ-ț\s-]/g, " ").split(/\s+/).filter(Boolean).slice(0, 6))
       c = c.or(`titlu.ilike.%${q}%,masina_text.ilike.%${q}%,vin.ilike.%${q}%`);
-    const [l, d, s] = await Promise.all([
+    const [l, d, s, f] = await Promise.all([
       c.order("id", { ascending: false }).range(0, cate - 1),
       sb.from("pa_dispozitive").select("id,nume,stare,stare_detalii,versiune_extensie,ultima_activitate").is("revocat_la", null).order("id"),
       sb.from("pa_setari").select("pornit,mod,verificare_secunde").maybeSingle(),
+      sb.from("pa_jurnal").select("id").eq("eveniment", "formular_oferta").order("id", { ascending: false }).limit(1),
     ]);
     if (nr !== cererea.current) return;      // a plecat între timp o citire mai nouă
-    const e = l.error ?? d.error ?? s.error;
+    const e = l.error ?? d.error ?? s.error ?? f.error;
     if (e) { setMsg({ t: `Nu s-au putut citi cererile: ${e.message}`, bun: false }); return; }
-    setLista(l.data as Cerere[]); setTotal(l.count ?? 0); setDisp(d.data as Dispozitiv[]); setSet(s.data as Setari | null);
+    setLista(l.data as unknown as Cerere[]); setTotal(l.count ?? 0); setDisp(d.data as Dispozitiv[]); setSet(s.data as Setari | null);
+    setFormular(f.data?.[0]?.id ?? null);
   }, [stare, cauta, doarVin, cate]);
 
   useEffect(() => {
@@ -81,6 +108,26 @@ export default function CereriPieseauto() {
     setLucru(false);
     setMsg(r.ok ? { t: set.pornit ? "Oprit. Extensia se oprește la următoarea verificare (cel mult 2 minute)." : "Pornit. Extensia începe la următoarea verificare (cel mult 2 minute).", bun: true } : { t: `Nu s-a salvat: ${r.eroare}`, bun: false });
     incarca();
+  }
+  /** Reface potrivirile după stocul de acum, în bucăți, ca să nu depășească timpul serverului. */
+  async function refa() {
+    setLucru(true); setMsg({ t: "Se caută din nou în stoc…", bun: true });
+    let j = await cere({ actiune: "uita" }, "/api/pa-potriviri"), facute = 0, cuPiese = 0;
+    while (j.ok) {
+      j = await cere({ actiune: "potriveste" }, "/api/pa-potriviri");
+      if (!j.ok || !j.facute) break;
+      facute += j.facute; cuPiese += j.cu_piese; setMsg({ t: `Se caută din nou în stoc… ${facute} cereri`, bun: true });
+    }
+    setLucru(false);
+    setMsg(j.ok ? { t: `Gata: ${facute} cereri verificate, la ${cuPiese} avem piese.`, bun: true } : { t: j.eroare, bun: false });
+    incarca();
+  }
+  /** Formularul de ofertă citit de extensie, ca fișier: din el se scrie trimiterea. */
+  async function descarca() {
+    const { data, error } = await sbBrowser()!.from("pa_jurnal").select("detalii").eq("id", formular!).maybeSingle();
+    if (error || !data) { setMsg({ t: `Nu s-a putut descărca: ${error?.message ?? "lipsește"}`, bun: false }); return; }
+    const u = URL.createObjectURL(new Blob([JSON.stringify(data.detalii)], { type: "application/json" }));
+    const a = document.createElement("a"); a.href = u; a.download = "formular-oferta.json"; a.click(); URL.revokeObjectURL(u);
   }
   async function dispozitivNou() {
     setLucru(true); const j = await cere({ actiune: "nou", nume }); setLucru(false);
@@ -106,6 +153,7 @@ export default function CereriPieseauto() {
             <b className="font-disp text-[13px]">Citirea cererilor</b>
             <p className="text-sm">{set ? <>Acum e <b>{set.pornit ? "pornită" : "oprită"}</b>. Mod: {MODURI[set.mod] ?? set.mod}. Verifică la {Math.round(set.verificare_secunde / 60)} minute.</> : "Se citește…"}</p>
             <button onClick={comuta} disabled={!set || lucru} className={set?.pornit ? BUTON : "btn-acc !py-1.5 !px-4 text-sm disabled:opacity-40"}>{set?.pornit ? "Oprește citirea" : "Pornește citirea"}</button>
+            <p className="text-sm text-mut">Formularul de ofertă: {formular ? <>citit. <button onClick={descarca} className="text-acc font-semibold hover:underline">Descarcă formularul</button></> : "încă necitit (îl citește extensia, de la versiunea 1.1.0)."}</p>
           </div>
           <div className="card p-5 space-y-3">
             <b className="font-disp text-[13px]">Calculatorul cu extensia</b>
@@ -153,6 +201,7 @@ export default function CereriPieseauto() {
         <select value={stare} onChange={(e) => { setStare(e.target.value); setCate(PE_PAGINA); }} aria-label="Starea" className={CAMP}>
           <option value="">Toate stările</option>{Object.entries(STARI).map(([k, [t]]) => <option key={k} value={k}>{t}</option>)}</select>
         <label className="text-sm flex items-center gap-1.5"><input type="checkbox" checked={doarVin} onChange={(e) => { setDoarVin(e.target.checked); setCate(PE_PAGINA); }} /> cu serie de șasiu</label>
+        <button onClick={refa} disabled={lucru} className={BUTON}>Caută din nou în stoc</button>
         <span className="text-sm text-mut">{total} cereri</span>
       </div>
 
@@ -171,7 +220,8 @@ export default function CereriPieseauto() {
                     {c.oras && <span className="block text-xs text-mut">{c.oras}{c.judet && c.judet !== c.oras ? `, ${c.judet}` : ""}</span>}</td>
                   <td data-eticheta="Ce caută" className="px-4 py-3">{c.titlu}
                     {c.descriere && <span className="block text-xs text-mut">{c.descriere}</span>}
-                    <span className="block text-xs text-mut">{[c.categorie_pieseauto, c.tip_dorit, !c.detalii_la && "se citesc detaliile…"].filter(Boolean).join(" · ")}</span></td>
+                    <span className="block text-xs text-mut">{[c.categorie_pieseauto, c.tip_dorit, !c.detalii_la && "se citesc detaliile…"].filter(Boolean).join(" · ")}</span>
+                    {c.pa_cereri_piese.map((x) => <Potriviri key={x.id} c={x} cuText={c.pa_cereri_piese.length > 1} />)}</td>
                   <td data-eticheta="Oferte" className="px-4 py-3">{c.nr_oferte}</td>
                   <td data-eticheta="Stare" className="px-4 py-3"><span className={`rounded px-1.5 text-xs font-bold whitespace-nowrap ${cul}`}>{t}</span></td>
                   <td className="px-4 py-3"><a href={c.url} target="_blank" rel="noopener noreferrer" className="text-acc font-semibold whitespace-nowrap">Vezi cererea ↗</a></td>
@@ -179,7 +229,7 @@ export default function CereriPieseauto() {
             })}
           </tbody>
         </table>
-        {lista && lista.length === 0 && <p className="p-8 text-center text-mut text-sm">{stare || cauta || doarVin ? "Nicio cerere nu se potrivește cu filtrele." : "Nicio cerere încă. Apar după ce extensia e instalată și citirea e pornită."}</p>}
+        {lista && lista.length === 0 && <p className="p-8 text-center text-mut text-sm">{stare || cauta || doarVin ? "Nicio cerere nu se potrivește cu filtrele. Alege „Toate stările” ca să le vezi pe toate." : "Nicio cerere încă. Apar după ce extensia e instalată și citirea e pornită."}</p>}
         {!lista && !msg && <p className="p-8 text-center text-mut text-sm">Se citește…</p>}
       </div>
       {lista && lista.length < total && cate < 1000 && <button onClick={() => setCate(cate + PE_PAGINA)} className={BUTON}>Arată mai multe</button>}

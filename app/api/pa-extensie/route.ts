@@ -4,11 +4,15 @@
 //   · lista   { cereri }          → scrie cererile (idempotent, după numărul lor); câte erau deja știute
 //   · detalii { id, cerere }      → completează cererea; { id, negasita: true } = pagina nu mai există
 //   · eroare  { tip, detalii }    → dispozitivul în alertă + jurnal (același fel de eroare: o dată la 30 de minute)
+//   · formular { id, formular, alegere } → HTML-ul formularului „Propune ofertă” (gol, netrimis), o singură dată: din el se
+//                                  scrie etapa de trimitere. Stă în jurnal; se descarcă din panou.
+// După fiecare citire cererile se potrivesc cu stocul (lib/pa-motor.ts); o greșeală acolo nu oprește citirea.
 // Nu se scrie în jurnal seria de șasiu sau localitatea (se păstrează 90 de zile, doar în `pa_cereri`).
 import { NextResponse } from "next/server";
 import { createHash } from "node:crypto";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { sbAdmin } from "@/lib/supabase";
+import { potrivesteNoi } from "@/lib/pa-motor";
 import { cerereDinLista, detaliiCerere, textCurat, MAX_CERERI_LOT } from "@/lib/pa-date.mjs";
 
 export const runtime = "nodejs";
@@ -41,6 +45,18 @@ async function deCitit(sb: SupabaseClient) {
   return data ?? [];
 }
 
+/** Cererea pe care extensia deschide formularul, cât timp nu l-am citit (cel mult 3 încercări). */
+async function deInvatat(sb: SupabaseClient) {
+  const { data: j, error } = await sb.from("pa_jurnal").select("eveniment").in("eveniment", ["formular_oferta", "formular_necitit"]).limit(10);
+  verifica(error);
+  if (j?.some((x) => x.eveniment === "formular_oferta") || (j?.length ?? 0) >= 3) return null;
+  const { data, error: e } = await sb.from("pa_cereri").select("id,url").not("detalii_la", "is", null).in("stare_noastra", ["noua", "de_revizuit"])
+    .eq("raw_json->>activa", "true").order("stare_noastra").order("id", { ascending: false }).limit(1);
+  verifica(e);
+  return data?.[0] ?? null;
+}
+const potriveste = (sb: SupabaseClient) => potrivesteNoi(sb).catch((e) => console.error("pa-extensie, potrivirea:", (e as Error).message));
+
 export async function POST(req: Request) {
   const token = (req.headers.get("authorization") ?? "").match(/^Bearer (pa_[0-9a-f]{64})$/)?.[1];
   if (!token) return nu("Token lipsă.", 401);
@@ -69,8 +85,10 @@ export async function POST(req: Request) {
       await semneaza({ stare, stare_detalii: detalii });
       const { data: s, error: e } = await sb.from("pa_setari").select("pornit,mod,verificare_secunde").maybeSingle();
       verifica(e);
+      const merge = b.stare === "activ" && s?.pornit === true;
+      if (merge) await potriveste(sb);
       return NextResponse.json({ ok: true, nume: d.nume, pornit: s?.pornit === true, mod: s?.mod ?? "observare",
-        verificare_secunde: s?.verificare_secunde ?? 120, de_citit: b.stare === "activ" && s?.pornit ? await deCitit(sb) : [] });
+        verificare_secunde: s?.verificare_secunde ?? 120, de_citit: merge ? await deCitit(sb) : [], de_invatat: merge ? await deInvatat(sb) : null });
     }
 
     if (b.actiune === "lista") {
@@ -100,6 +118,17 @@ export async function POST(req: Request) {
         .eq("id", b.id).select("id");
       verifica(e);
       if (!data?.length) return nu("Cererea nu e în listă.", 404);
+      await semneaza();
+      await potriveste(sb);
+      return NextResponse.json({ ok: true });
+    }
+
+    if (b.actiune === "formular") {
+      if (!Number.isSafeInteger(b.id)) return nu("Cerere fără număr.", 400);
+      const html = (v: unknown) => (typeof v === "string" && v.trim() ? v.slice(0, 200_000) : null);
+      const formular = html(b.formular);
+      verifica((await sb.from("pa_jurnal").insert({ eveniment: formular ? "formular_oferta" : "formular_necitit",
+        detalii: { formular, alegere: html(b.alegere) }, cerere_id: b.id, dispozitiv_id: d.id })).error);
       await semneaza();
       return NextResponse.json({ ok: true });
     }

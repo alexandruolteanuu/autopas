@@ -40,6 +40,7 @@ Niciuna nu e dependință a site-ului și niciuna nu rulează la build. Se cheam
 | `verifica-cod-postal.mjs` | codul poștal după adresă (`lib/cod-postal.mjs`), fără rețea: 18 adrese pe bucăți din răspunsurile FAN |
 | `pre-verifica-pa-ofertare.sql` / `verifica-pa-ofertare.sql` / `anuleaza-pa-ofertare.sql` | migrarea 68: pre-verificarea (doar citire), testul pe producție în tranzacție anulată (REZULTAT OK = 10 verificări), anularea (refuză cu oferte plecate) |
 | `verifica-extensie.mjs` | după orice atingere a lui `extensie-ofertare/parser.js` sau `lib/pa-date.mjs`: citirea listei și a cererii, recunoașterea CAPTCHA / delogare / pagină necunoscută, verificarea datelor pe server; pe pagini inventate și, dacă există, pe cele salvate local. Cere playwright-core + Chromium |
+| `verifica-pa-potrivire.mjs` | după orice atingere a lui `lib/pa-potrivire.mjs`: potrivirea cererilor pieseauto.ro cu stocul (partea, anii, motorul, codurile, îndoielile). Fără rețea, piese inventate |
 | `verifica-pa-local.sh` | migrarea 68 în Docker: de două ori, testul ei, 20 de oferte simultane la aceeași cerere → una, anularea |
 | `verifica-fan-local.sh` | migrările 64–67 în Docker: rulate de două ori, testele lor de producție, importul decontului (refuzuri, dubluri, stări, drepturi) |
 | `verifica-nir-nomenclator-44.sql` | după migrarea 63, pe PRODUCȚIE, tranzacție anulată: cele 44 de articole cu cod și denumire exacte, active, BUC, ordine alfabetică, unique pe cod, fără „.0”, fără duplicate → „REZULTAT OK: 44 categorii total \| 44 active \| 0 coduri duplicate” |

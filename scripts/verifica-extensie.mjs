@@ -67,6 +67,25 @@ const stari = [
 ];
 for (const [ce, h, cod, vreau] of stari) { r = await citeste(h, L, cod); cer(`starea: ${ce} → ${vreau}`, r.stare === vreau, r.stare); }
 
+// Formularul de ofertă: se deschide și se citește; „Adaugă oferta” nu se apasă niciodată, orice ar scrie pe butoane.
+async function formular(anunt) {
+  await citeste(pagina(`${IESIRE}<h1><span class="cr-title">Far</span></h1><div class="cr-status-actions"><button type="button" class="btn" data-form_type="make_offer" data-form_container_id="loc0">Propune ofertă</button></div><div id="loc0"></div>`), C("audi/far-1000009"));
+  return pag.evaluate(async ([p, anunt]) => {
+    (0, eval)(p);
+    let trimise = 0; document.addEventListener("submit", (e) => { e.preventDefault(); trimise++; });
+    document.querySelector(".btn").onclick = () => setTimeout(() => {
+      document.getElementById("loc0").innerHTML = `<form><input type="hidden" name="cheie" value="${"S".repeat(30)}"><input name="pret"><i>0741 234 567, a@b.ro</i>${anunt}<button type="submit">Adaugă oferta</button></form>`;
+      const x = document.getElementById("an"); if (x) x.addEventListener("click", () => { const d = document.createElement("div"); d.innerHTML = '<b data-anunt="77">Far</b>'; document.body.append(d); });
+    }, 200);
+    return { ...(await globalThis.AutopasParser.formular(document)), trimise };
+  }, [PARSER, anunt]);
+}
+r = await formular('<button type="button" id="an">Oferează cu un anunț</button>');
+cer("formularul și fereastra cu anunțuri, citite; nimic trimis", /name="pret"/.test(r.formular) && /data-anunt="77"/.test(r.alegere) && r.trimise === 0, r);
+cer("formularul: fără chei, telefoane, e-mailuri", !/SSSS|0741|a@b/.test(r.formular), r.formular);
+r = await formular('<button id="an">Ofertează cu anunț</button>');
+cer("un buton care ar trimite formularul nu se apasă", r.trimise === 0 && r.formular && r.alegere === null, r);
+
 // ---------- 2. Verificarea de pe server ----------
 const buna = { id: 1000001, url: C("skoda/far-1000001"), titlu: "Far" };
 cer("server: adresă din altă parte refuzată", cerereDinLista({ ...buna, url: "https://www.pieseauto.ro.rau.ro/cereri-piese-auto/a/far-1000001.html" }) === null);
