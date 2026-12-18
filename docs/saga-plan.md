@@ -3770,3 +3770,12 @@ față de începutul titlului.
   idempotent). Facturile emise nu se schimbă. După rulare: Facturi → Articole SAGA → „Verifică toate”.
 - **RULAT de proprietar (17 noiembrie 2026)**: `scripts/saga-articole-corectii.sql`, apoi „Verifică toate” în Articole
   SAGA — ok.
+
+## Eroarea generică „A apărut o eroare la importul fișierului” (18 decembrie 2026)
+
+- Raportat de proprietar: la emitere apare „SAGA: A aparut o eroare la importul fisierului”, deși facturile ajung în SAGA.
+- În cod, un astfel de răspuns (400 sau `success: false`) era „respinsă pentru date”: factura se elibera, iar dacă SAGA
+  o primise totuși, a doua apăsare putea da renumerotare și o A DOUA factură pentru aceeași comandă.
+- Acum mesajul generic = „fără răspuns” (`MESAJ_GENERIC`, `lib/saga-emitere.mjs`): același număr, reîncercare din fundal;
+  „operata manual deja” înseamnă atunci că e a noastră → emisă. Valabil și la NIR (aceeași `citesteRaspuns`).
+- De confirmat din `facturi_incercari`: codul HTTP real și dacă există deja facturi dublate. Cauza din SAGA e necunoscută.

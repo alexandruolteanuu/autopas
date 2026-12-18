@@ -1,5 +1,5 @@
 // ============================================================
-// CELE TREI TESTE ESENȚIALE ALE PASULUI 13 (lib/saga-emitere.mjs, migrarea 60)
+// CELE PATRU TESTE ESENȚIALE ALE PASULUI 13 (lib/saga-emitere.mjs, migrarea 60)
 //
 // Fără rețea și fără bază: clientul SAGA ADEVĂRAT (lib/saga-api.mjs) cu un `fetch`
 // simulat, plus depozitul facturilor imitat în memorie (aceleași reguli ca funcțiile
@@ -9,6 +9,7 @@
 //       retrimitere cu numărul nou, emisă;
 //   (c) o încercare fără răspuns (timeout), apoi „operata manual deja” pe același număr
 //       → emisă, FĂRĂ renumerotare.
+//   (d) eroarea generică „la importul fișierului”, apoi „deja” → la fel ca (c).
 // Textul „deja” e cel real, din jurnalul SAGA (PAP FE 14210, 11.11.2026, HTTP 422).
 //
 // Folosire: node scripts/verifica-saga-emitere-un-buton.mjs   (iese cu cod 1 la prima picată)
@@ -127,4 +128,15 @@ function depozitFacturi({ numar = 14296, urmator = 14297 } = {}) {
     "(c) fără renumerotare, contorul neatins, ambele trimiteri pe același număr");
 }
 
-console.log(`\nREZULTAT OK: ${n} verificări (3 teste).`);
+// (d) EROAREA GENERICĂ A SAGA (18 decembrie 2026), DAR FACTURA AJUNSESE → A NOASTRĂ, FĂRĂ DUBLURĂ
+for (const [status, mesaj] of [[400, "A aparut o eroare la importul fisierului."], [200, "A apărut o eroare la importul fișierului."]]) {
+  const dep = depozitFacturi();
+  const s = sagaSimulat([{ status, corp: JSON.stringify({ success: false, message: mesaj }) }, { status: 422, corp: raportDeja("PAP FE 14296") }]);
+  const r1 = await lucreazaFactura({ id: 77, token: "TOKEN-1", client: s.client, depozit: dep, setariSaga: SETARI });
+  ok(r1.stare === "se_trimite" && dep.db.incercari[0].stare === "fara_raspuns", `(d) HTTP ${status}, eroare generică → neeliberată, reîncercare programată`);
+  dep.acum = () => Date.now() + 2 * 60_000;
+  const r2 = await lucreazaFactura({ id: 77, client: s.client, depozit: dep, setariSaga: SETARI, acum: dep.acum, pana: dep.acum() + 40_000 });
+  ok(r2.stare === "confirmata" && r2.numar === 14296 && dep.db.f.renumerotari === 0, `(d) HTTP ${status}, apoi „deja” → emisă, același număr, fără a doua factură`);
+}
+
+console.log(`\nREZULTAT OK: ${n} verificări (4 teste).`);
