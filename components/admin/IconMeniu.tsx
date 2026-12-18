@@ -6,6 +6,7 @@ const DESENE = {
   fulger: <path d="M13 3 5 13.5h6L10 21l8.5-11h-6L13 3Z" />,
   livrari: <><path d="M5 17H2.5V6H14v11H9" /><path d="M14 10h4l3.5 3.5V17h-2M14 17h1.5" /><circle cx="7" cy="17.5" r="2" /><circle cx="17.5" cy="17.5" r="2" /></>,
   cereri: <><path d="M4 5h16v14H4z" /><path d="M4 13.5h4.5l1.5 2.5h4l1.5-2.5H20" /></>,
+  cautare: <><circle cx="10.5" cy="10.5" r="6.500" /><path d="m15.5 15.500 5 5M8 10.5h5M10.5 8v5" /></>,
   clienti: <><circle cx="9" cy="8" r="3.5" /><path d="M2.5 20c0-3.6 2.9-6 6.5-6s6.5 2.4 6.5 6" /><path d="M16 4.8a3.5 3.5 0 0 1 0 6.4M18 14.5c2.1.8 3.5 2.8 3.5 5.5" /></>,
   piese: <><path d="M12 3 4 7.300v9.400L12 21l8-4.300V7.300L12 3Z" /><path d="M4 7.3 12 11.600l8-4.300M12 11.600V21" /></>,
   masina: <><path d="M3.5 17v-4.500L5.5 11l2-5h9l2 5 2 1.500V17z" /><path d="M5.5 11h13M5.5 17v2.500M18.5 17v2.500M7 14h1.500M15.5 14H17" /></>,

@@ -33,7 +33,7 @@ export type LegalDoc = { slug: string; titlu: string; titluScurt?: string; secti
  *
  * Cine schimbă conținutul legal schimbă și linia asta. E singura de schimbat.
  */
-export const LEGAL_ACTUALIZAT = "septembrie 2026";
+export const LEGAL_ACTUALIZAT = "decembrie 2026";
 
 export function getLegalDocs(firma: Firma = FIRMA_IMPLICITA): LegalDoc[] {
   // Formulare scurtă a identificării firmei, refolosită în mai multe documente.
@@ -152,6 +152,7 @@ export function getLegalDocs(firma: Firma = FIRMA_IMPLICITA): LegalDoc[] {
         "când îți faci cont: e-mail și parolă (parola este stocată criptat, nu o vedem nici noi), plus numele și telefonul, dacă le completezi;",
         "când trimiți o cerere prin formularele site-ului (piesă căutată, predarea unei mașini la dezmembrat, retur, contact): datele de contact și informațiile pe care le scrii tu în cerere;",
         "la formularul de predare a mașinii, opțional, seria de șasiu completă (VIN) — vizibilă doar echipei noastre, niciodată public;",
+        "când publici o cerere de piese pe pieseauto.ro: ce au voie să vadă acolo vânzătorii — piesa căutată, mașina, localitatea și, dacă ai scris-o, seria de șasiu. Le preluăm din contul nostru de vânzător, ca să îți putem răspunde cu o ofertă; platforma nu ne arată numele, telefonul sau e-mailul tău;",
         "lista ta de favorite, dacă ești autentificat;",
         "date tehnice colectate automat de furnizorii de găzduire (adresa IP, momentul accesării, tipul de browser), necesare pentru funcționarea și securitatea site-ului.",
       ]},
@@ -169,6 +170,7 @@ export function getLegalDocs(firma: Firma = FIRMA_IMPLICITA): LegalDoc[] {
           ["Preluarea, confirmarea și livrarea comenzii; contactul telefonic pentru stabilirea transportului", "Executarea contractului"],
           ["Administrarea contului de client și a listei de favorite", "Executarea contractului, la cererea ta"],
           ["Răspunsul la cererile trimise prin formulare (piesă căutată, predare mașină, contact)", "Interesul nostru legitim de a răspunde solicitărilor primite"],
+          ["Răspunsul cu oferte la cererile de piese publicate pe pieseauto.ro", "Interesul nostru legitim de a răspunde cererilor adresate vânzătorilor"],
           ["Emiterea facturii și evidența contabilă", "Obligație legală"],
           ["Soluționarea returnărilor și a reclamațiilor în garanție", "Obligație legală și executarea contractului"],
           ["Prevenirea fraudelor și securitatea site-ului", "Interes legitim"],
@@ -203,6 +205,7 @@ export function getLegalDocs(firma: Firma = FIRMA_IMPLICITA): LegalDoc[] {
         "datele contului — până când ceri ștergerea contului;",
         "comenzile și facturile — pe durata impusă de legislația contabilă și fiscală, chiar dacă între timp ți-ai șters contul;",
         "cererile trimise prin formulare — atât cât e nevoie pentru rezolvarea lor, plus perioada în care ne-am putea apăra un drept legat de ele;",
+        "cererile de pe pieseauto.ro — seria de șasiu și localitatea se șterg automat după 90 de zile; rămân doar textul cererii și mașina, pentru statistică;",
         "în general, pe durata relației contractuale plus o perioadă de 3 ani, cu excepția cazurilor în care legea prevede alt termen, caz în care se aplică acel termen;",
         "înregistrările video de la sediu — pe termen scurt, prin suprascriere automată, dacă nu sunt necesare într-o cercetare.",
       ]},

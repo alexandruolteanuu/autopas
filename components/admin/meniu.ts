@@ -23,6 +23,7 @@ export const MENIU: Grup[] = [
     { href: "/admin/expediere-rapida", t: "Comandă rapidă", ic: "fulger", roluri: DEPOZIT },
     { href: "/admin/expedieri", t: "Livrări (AWB)", ic: "livrari", roluri: DEPOZIT },
     { href: "/admin/cereri", t: "Cereri", ic: "cereri", roluri: DEPOZIT, badge: "cereri" },
+    { href: "/admin/cereri-pieseauto", t: "Cereri pieseauto", ic: "cautare", roluri: DEPOZIT },
     { href: "/admin/clienti", t: "Clienți", ic: "clienti", roluri: DEPOZIT },
   ] },
   { titlu: "Piese", intrari: [

@@ -1,0 +1,175 @@
+// ============================================================
+// FUNDALUL EXTENSIEI — un tur la 2 minute, într-un singur tab de lucru. Versiunea asta doar CITEȘTE.
+//
+//   puls la site (primește setările) → lista „Nu am ofertat încă” → trimite cererile → deschide pe rând,
+//   cu pauză, cererile noi cerute de site → le trimite.
+//
+// Reguli: nu ocolește nicio verificare și nu imită un om. La pagină de verificare, delogare, refuz (403/429)
+// sau pagini de neînțeles de 3 ori la rând se OPREȘTE, anunță site-ul și așteaptă omul („Pornește”).
+// Oprită, nu mai deschide pieseauto.ro, dar spune în continuare site-ului că e oprită.
+// ============================================================
+const SITE_IMPLICIT = "https://autopas-dezmembrari.ro";
+const LISTA = (n) => `https://www.pieseauto.ro/cereri-piese-auto/pagina-${n}?stare=0&is_new_relisted=1&nl=3&active=0&subscription=1`;
+const ALARMA = "tur";
+const PAUZA_PAGINI = 6000;        // între două pagini deschise
+const MAX_PAGINI = 4;             // pagini de listă pe tur, după o pauză lungă
+const PAGINI_PRIMA_DATA = 2;      // la prima pornire (altfel ar parcurge toate cele ~125)
+const MAX_TUR = 5 * 60_000;       // peste atât, un tur rămas „în lucru” e considerat mort
+const MOTIVE = {
+  verificare: "pieseauto.ro cere o verificare (CAPTCHA). Deschideți tabul, treceți verificarea, apoi apăsați Pornește.",
+  delogat: "Contul pieseauto.ro e delogat. Intrați în cont, apoi apăsați Pornește.",
+  blocat: "pieseauto.ro a refuzat pagina (403 / 429). Verificați contul înainte de a porni din nou.",
+  necunoscut: "Pagina nu arată ca de obicei, de 3 ori la rând. Nu porniți din nou până nu se verifică extensia.",
+  eroare_http: "pieseauto.ro a dat eroare de 3 ori la rând.",
+  token: "Site-ul nu recunoaște tokenul (greșit sau revocat). Puneți unul nou în Opțiuni.",
+};
+
+const astept = (ms) => new Promise((r) => setTimeout(r, ms));
+const local = (k) => chrome.storage.local.get(k);
+const pune = (o) => chrome.storage.local.set(o);
+
+async function arata(culoare, text) {
+  await chrome.action.setBadgeBackgroundColor({ color: { verde: "#1a7f37", galben: "#b58900", rosu: "#c62828" }[culoare] });
+  await chrome.action.setBadgeText({ text: { verde: "●", galben: "‖", rosu: "!" }[culoare] });
+  await pune({ culoare, mesaj: text });
+}
+
+/** Cererea către site. Tokenul pleacă doar la adresa site-ului din opțiuni. */
+async function laSite(actiune, date = {}) {
+  const { token, site } = await local(["token", "site"]);
+  const r = await fetch(`${site || SITE_IMPLICIT}/api/pa-extensie`, {
+    method: "POST", credentials: "omit", signal: AbortSignal.timeout(30_000),
+    headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+    body: JSON.stringify({ actiune, versiune: chrome.runtime.getManifest().version, ...date }),
+  });
+  const j = await r.json().catch(() => null);
+  if (r.status === 401) throw Object.assign(new Error("token"), { token: true });
+  if (!r.ok || !j?.ok) throw new Error(j?.eroare || `site-ul a răspuns ${r.status}`);
+  return j;
+}
+
+async function opreste(tip, detalii) {
+  await pune({ pornit: false, oprit_tip: tip });
+  await arata("rosu", MOTIVE[tip] ?? detalii ?? "Oprită.");
+  if (tip !== "token") await laSite("eroare", { tip, detalii }).catch(() => {});
+}
+
+// ---------- Tabul de lucru ----------
+async function tabLucru() {
+  const { tab } = await chrome.storage.session.get("tab");
+  if (tab) { try { return (await chrome.tabs.get(tab)).id; } catch { /* închis de om */ } }
+  const nou = await chrome.tabs.create({ url: "about:blank", active: false });
+  await chrome.storage.session.set({ tab: nou.id });
+  return nou.id;
+}
+
+/** Deschide adresa în tabul de lucru și o citește. */
+async function citestePagina(url) {
+  const id = await tabLucru();
+  // Ascultătorul se pune ÎNAINTE de navigare: altfel o pagină rapidă se poate termina neobservată.
+  await new Promise((gata) => {
+    let pornita = false;
+    const t = setTimeout(sfarsit, 45_000);
+    function sfarsit() { clearTimeout(t); chrome.tabs.onUpdated.removeListener(f); gata(); }
+    function f(tabId, s, tab) {
+      // Un tab nou își anunță și propria pagină goală; aceea nu e pagina cerută.
+      if (tabId !== id || tab.url === "about:blank") return;
+      if (s.status === "loading") pornita = true;
+      if (s.status === "complete" && pornita) sfarsit();
+    }
+    chrome.tabs.onUpdated.addListener(f);
+    chrome.tabs.update(id, { url }).catch(sfarsit);
+  });
+  try {
+    await chrome.scripting.executeScript({ target: { tabId: id }, files: ["parser.js"] });
+    const [r] = await chrome.scripting.executeScript({ target: { tabId: id }, func: () =>
+      globalThis.AutopasParser.citeste(document, location.href, performance.getEntriesByType("navigation")[0]?.responseStatus ?? 0) });
+    return r?.result ?? { stare: "necunoscut" };
+  } catch (e) {
+    // Pagina de eroare a Chrome-ului (fără net) sau altă adresă decât pieseauto.ro: n-avem voie să citim acolo.
+    return { stare: "eroare_http", titlu: String(e?.message ?? e).slice(0, 120) };
+  }
+}
+
+/** `true` = se poate continua. Oprește extensia la ce cere un om, sau la a treia pagină de neînțeles la rând. */
+async function verificaStarea(p, asteptate) {
+  if (asteptate.includes(p.stare)) { await pune({ ciudate: 0 }); return true; }
+  const detalii = [p.titlu, p.cod ? `HTTP ${p.cod}` : ""].filter(Boolean).join(" · ");
+  if (["verificare", "delogat", "blocat"].includes(p.stare)) { await opreste(p.stare, detalii); return false; }
+  const ciudate = ((await local("ciudate")).ciudate ?? 0) + 1;
+  await pune({ ciudate });
+  if (ciudate >= 3) await opreste(p.stare === "eroare_http" ? "eroare_http" : "necunoscut", detalii);
+  else await arata("galben", `Pagină neașteptată (${ciudate} din 3). Se reîncearcă la turul următor.`);
+  return false;
+}
+
+// ---------- Turul ----------
+async function tur() {
+  const { token, pornit, oprit_tip } = await local(["token", "pornit", "oprit_tip"]);
+  if (!token) return arata("galben", "Puneți tokenul în Opțiuni.");
+  const { inLucru } = await chrome.storage.session.get("inLucru");
+  if (inLucru && Date.now() - inLucru < MAX_TUR) return;
+  await chrome.storage.session.set({ inLucru: Date.now() });
+  try {
+    const s = await laSite("puls", { stare: pornit ? "activ" : "oprit", detalii: pornit ? null : MOTIVE[oprit_tip] ?? null });
+    await pune({ mod: s.mod, pornitSite: s.pornit });
+    await potrivesteAlarma(s.verificare_secunde);
+    if (!pornit) return;
+    if (!s.pornit) return arata("galben", "Oprită din panoul site-ului.");
+
+    let deCitit = s.de_citit ?? [];
+    const { citita } = await local("citita");
+    const pagini = citita ? MAX_PAGINI : PAGINI_PRIMA_DATA;
+    for (let n = 1; n <= pagini; n++) {
+      const p = await citestePagina(LISTA(n));
+      // O listă cu rânduri din care nu înțelegem niciunul = structura s-a schimbat.
+      if (p.stare === "lista" && !p.cereri.length) p.stare = "necunoscut";
+      if (!(await verificaStarea(p, ["lista", "lista_goala"]))) return;
+      if (p.stare === "lista_goala") break;
+      const r = await laSite("lista", { cereri: p.cereri });
+      deCitit = r.de_citit ?? [];
+      if (r.stiute > 0) break;                       // am ajuns la cereri deja trimise
+      if (n < pagini) await astept(PAUZA_PAGINI);
+    }
+    await pune({ citita: true });
+
+    for (const c of deCitit) {
+      await astept(PAUZA_PAGINI);
+      if (!(await local("pornit")).pornit) return;   // omul a apăsat Oprește
+      const p = await citestePagina(c.url);
+      if (p.stare === "negasita") { await laSite("detalii", { id: c.id, negasita: true }); continue; }
+      if (p.stare === "cerere" && p.cerere?.id !== c.id) p.stare = "necunoscut";
+      if (!(await verificaStarea(p, ["cerere"]))) return;
+      await laSite("detalii", { id: c.id, cerere: p.cerere });
+    }
+    await pune({ ultima: Date.now() });
+    await arata("verde", "Merge.");
+  } catch (e) {
+    if (e.token) await opreste("token");
+    else await arata("galben", `Nu pot vorbi cu site-ul: ${e.message}`);
+  } finally {
+    await chrome.storage.session.remove("inLucru");
+  }
+}
+
+// ---------- Ceasul ----------
+async function potrivesteAlarma(secunde = 120) {
+  const minute = Math.max(2, secunde / 60);
+  const a = await chrome.alarms.get(ALARMA);
+  if (!a || a.periodInMinutes !== minute) await chrome.alarms.create(ALARMA, { delayInMinutes: minute, periodInMinutes: minute });
+}
+chrome.alarms.onAlarm.addListener((a) => { if (a.name === ALARMA) return tur(); });
+chrome.runtime.onInstalled.addListener(() => { potrivesteAlarma(); tur(); });
+chrome.runtime.onStartup.addListener(() => { potrivesteAlarma(); });
+// La fiecare trezire a fundalului: alarma trebuie să existe (Chrome o poate pierde la repornire).
+chrome.alarms.get(ALARMA).then((a) => { if (!a) potrivesteAlarma(); });
+
+chrome.runtime.onMessage.addListener((m, _de, raspunde) => {
+  (async () => {
+    if (m.ce === "porneste") { await pune({ pornit: true, oprit_tip: null, ciudate: 0 }); await arata("galben", "Se verifică…"); tur(); }
+    if (m.ce === "opreste") { await pune({ pornit: false, oprit_tip: null }); await arata("galben", "Oprită de om."); tur(); }
+    if (m.ce === "proba") { try { const s = await laSite("puls", { stare: "oprit" }); raspunde({ ok: true, nume: s.nume }); } catch (e) { raspunde({ ok: false, eroare: e.token ? MOTIVE.token : e.message }); } return; }
+    raspunde({ ok: true });
+  })();
+  return true;
+});

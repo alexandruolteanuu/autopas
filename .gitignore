@@ -32,3 +32,7 @@ olx-potriviri-propuse.json
 # Deconturile FAN primite pe e-mail: au numele și localitățile clienților — NU se comit.
 # Testul scripts/verifica-fan-decont.mjs le citește de aici, local.
 /docs/fan-samples/
+
+# Pagini salvate din contul pieseauto.ro (date de cumparatori, pagini din cont): raman doar local
+docs/pieseauto-samples/
+/extensie-ofertare.zip
