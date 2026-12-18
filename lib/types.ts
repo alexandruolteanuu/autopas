@@ -66,7 +66,7 @@ export type OrderFull = { id: number; numar: string; tip_client: string; nume: s
   awb_date?: AwbDate | null };
 export type AwbDate = { colete: number; greutate: number; lungime: number | null; latime: number | null; inaltime: number | null;
   ramburs: number; serviciu: string; tarif: number; tva: number; tracking: string;
-  destinatar: { telefon: string; judet: string; localitate: string; strada: string } };
+  destinatar: { telefon: string; judet: string; localitate: string; strada: string; cod_postal?: string | null } };
 export type Discount = { id: number; cod: string; tip: "procent" | "fix"; valoare: number;
   minim_comanda: number; expira_la: string | null; activ: boolean; folosiri: number };
 export type VehiculAdmin = { id: number; slug: string; nume: string; an: number | null; vin_masca: string | null;

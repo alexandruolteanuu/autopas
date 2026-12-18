@@ -1,4 +1,4 @@
-// EXPEDIERE RAPIDĂ — comanda + AWB-ul dintr-o singură cerere (/admin/expediere-rapida).
+// COMANDĂ RAPIDĂ — comanda + AWB-ul dintr-o singură cerere (/admin/expediere-rapida).
 //
 // Pașii, pe server:
 //   1. comanda se creează în bază prin `creeaza_comanda_rapida` (migrarea 64), cu
@@ -7,17 +7,19 @@
 //   2. AWB-ul se generează prin ACELAȘI motor ca butonul din comandă (lib/awb-comanda.ts).
 // Dacă AWB-ul pică, comanda RĂMÂNE (piesa e deja rezervată, clientul așteaptă):
 // răspunsul are `eroareAwb`, iar pagina arată „Reîncearcă AWB” (care cheamă /api/awb).
+// `fara_awb: true` = doar pasul 1; coletul nu e obligatoriu, iar ce s-a scris (kg, dimensiuni)
+// rămâne în comandă, ca să fie gata completat la AWB.
 // Aceeași `cheie` trimisă de două ori (dublu-clic, rețea căzută) întoarce aceeași
 // comandă; dacă ea are deja AWB, nu se mai generează altul.
 import { NextResponse } from "next/server";
 import { esteEchipa, sbAdmin, sbCuToken } from "@/lib/supabase";
-import { citesteColet, genereazaAwbComanda, nr } from "@/lib/awb-comanda";
+import { citesteColet, dim, genereazaAwbComanda, nr } from "@/lib/awb-comanda";
 
 export const dynamic = "force-dynamic";
 
 export async function POST(req: Request) {
   if (!(await esteEchipa(req)))
-    return NextResponse.json({ ok: false, eroare: "Nu ai dreptul la Expediere rapidă. Autentifică-te din nou în panou." }, { status: 401 });
+    return NextResponse.json({ ok: false, eroare: "Nu ai dreptul la Comandă rapidă. Autentifică-te din nou în panou." }, { status: 401 });
   const sb = sbAdmin(), sbOm = sbCuToken(req);
   if (!sb || !sbOm) return NextResponse.json({ ok: false, eroare: "Serverul nu are acces la baza de date." });
 
@@ -26,8 +28,9 @@ export async function POST(req: Request) {
 
   // Coletul se verifică ÎNAINTE de comandă: o greutate uitată nu trebuie să lase o
   // comandă fără AWB în urmă.
+  const faraAwb = body.fara_awb === true;
   const colet = citesteColet(body.colet);
-  if (typeof colet === "string") return NextResponse.json({ ok: false, eroare: colet });
+  if (!faraAwb && typeof colet === "string") return NextResponse.json({ ok: false, eroare: colet });
 
   const items = Array.isArray(body.items)
     ? body.items.map((i: any) => ({ id: Number(i.id), pret: nr(i.pret), cantitate: Math.round(nr(i.cantitate)) || 1 }))
@@ -57,11 +60,21 @@ export async function POST(req: Request) {
   // A doua cerere cu aceeași cheie, după ce prima a reușit complet.
   if (r.existenta && r.awb) return NextResponse.json({ ok: true, id: r.id, numar: r.numar, awb: r.awb, existenta: true });
 
+  if (faraAwb || typeof colet === "string") {
+    const kg = nr(body.colet?.greutate), d = [dim(body.colet?.lungime), dim(body.colet?.latime), dim(body.colet?.inaltime)];
+    const patch: Record<string, unknown> = {};
+    if (kg > 0) patch.livrare_greutate_kg = kg;
+    if (d.every((x) => x !== null)) patch.livrare_dimensiuni = d.join("×");
+    // Comanda e deja salvată: dacă pasul ăsta pică, kilogramele se rescriu la AWB.
+    if (Object.keys(patch).length) await sb.from("orders").update(patch).eq("id", r.id);
+    return NextResponse.json({ ok: true, id: r.id, numar: r.numar, awb: null });
+  }
+
   const { data: u } = await sbOm.auth.getUser();
-  const awb = await genereazaAwbComanda(sb, r.id, colet, undefined, u.user?.email ?? "echipa");
+  const awb = await genereazaAwbComanda(sb, r.id, colet, body.destinatar ?? undefined, u.user?.email ?? "echipa");
   if (!awb.ok) {
     await sb.from("order_events").insert({ order_id: r.id, tip: "awb", autor: u.user?.email ?? "echipa",
-      mesaj: `AWB-ul NU s-a generat la Expediere rapidă: ${awb.eroare}` });
+      mesaj: `AWB-ul NU s-a generat la Comandă rapidă: ${awb.eroare}` });
     return NextResponse.json({ ok: true, id: r.id, numar: r.numar, awb: awb.awb ?? null, eroareAwb: awb.eroare });
   }
   return NextResponse.json({ ok: true, id: r.id, numar: r.numar, awb: awb.awb });

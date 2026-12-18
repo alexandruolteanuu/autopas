@@ -8,6 +8,7 @@ import { lei } from "@/lib/format";
 import { getSetariBrowser, type Curier } from "@/lib/settings";
 import type { OrderFull } from "@/lib/types";
 import { CalculatorTransport } from "@/components/admin/LivrareFan";
+import StergeAwb from "@/components/admin/StergeAwb";
 import PieseComanda, { citestePiesele, type LiniePiesa } from "@/components/admin/PieseComanda";
 
 const TABURI = [["de_predat", "De predat (confirmate)"], ["in_tranzit", "În tranzit"], ["livrate", "Livrate"],
@@ -121,7 +122,7 @@ function ExpedieriInner() {
   return (
     <div className="space-y-4">
       <div><div className="dim">Administrare</div><h1 className="font-disp font-bold text-2xl mt-1">Livrări (AWB)</h1>
-        <p className="text-sm text-mut mt-1">AWB-ul se generează din pagina fiecărei comenzi sau din <Link href="/admin/expediere-rapida" className="underline">Expediere rapidă</Link>. Aici: bifează coletele predate azi → printează borderoul → marchează-le expediate dintr-o mișcare.</p></div>
+        <p className="text-sm text-mut mt-1">AWB-ul se generează din pagina fiecărei comenzi sau din <Link href="/admin/expediere-rapida" className="underline">Comandă rapidă</Link>. Aici: bifează coletele predate azi → printează borderoul → marchează-le expediate dintr-o mișcare.</p></div>
 
       <button onClick={verificaAwbExterne} disabled={verific} className="rounded-xl border-2 border-line px-4 py-1.5 text-sm font-semibold hover:border-acc disabled:opacity-40">
         {verific ? "Se citește borderoul FAN…" : "Verifică AWB-urile de azi"}</button>
@@ -174,7 +175,9 @@ function ExpedieriInner() {
                 {tab === "de_predat" && <td className="px-3 py-3">
                   <input type="checkbox" checked={sel.includes(o.id)}
                     onChange={(e) => setSel(e.target.checked ? [...sel, o.id] : sel.filter((x) => x !== o.id))} /></td>}
-                <td data-eticheta="AWB" className="px-3 py-3">{o.awb ? <b className="text-ok">{o.awb}</b> : <span className="text-mut text-xs">negenerat</span>}</td>
+                <td data-eticheta="AWB" className="px-3 py-3">{o.awb ? <b className="text-ok">{o.awb}</b> : <span className="text-mut text-xs">negenerat</span>}
+                  {o.awb && (tab === "de_predat" || tab === "in_tranzit") && (
+                    <div><StergeAwb comandaId={o.id} awb={o.awb} laRezultat={(m, sters) => { setMsg(m.text); if (sters) incarca(); }} /></div>)}</td>
                 <td data-eticheta="Comandă" className="px-3 py-3"><Link href={`/admin/comenzi/${o.id}`} className="font-disp font-semibold hover:text-acc">{o.numar}</Link></td>
                 <td data-eticheta="Client" className="px-3 py-3">{o.firma ?? o.nume}<div className="text-[11px] text-mut">{o.oras}, {o.judet} · {o.telefon}</div></td>
                 <td data-eticheta="Piese" className="celula-bloc px-3 py-3 md:min-w-[190px] md:max-w-[300px]">

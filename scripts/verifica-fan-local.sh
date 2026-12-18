@@ -1,13 +1,13 @@
 #!/usr/bin/env bash
 # ============================================================
-# MIGRĂRILE 64–66 (Expediere rapidă, AWB-uri externe, Decontări FAN) — local, în Docker
+# MIGRĂRILE 64–67 (Comandă rapidă + sursele ei, AWB-uri externe, Decontări FAN) — local, în Docker
 #
 # Pornește un Postgres 17 de unică folosință, cu imitația Supabase din scripts/saga-local/,
 # adaugă ce ating migrările (coloanele de AWB / livrare pe comenzi, triggerul de stoc,
 # secvența numerelor de comandă, nomenclatorul FAN minim), apoi:
-#   1. rulează 64, 65, 66 de DOUĂ ori (idempotență);
-#   2. testele de producție verifica-expediere-rapida.sql, verifica-awb-externe.sql și
-#      verifica-decontari-fan.sql
+#   1. rulează 64, 65, 66, 67 de DOUĂ ori (idempotență);
+#   2. testele de producție verifica-expediere-rapida.sql, verifica-awb-externe.sql,
+#      verifica-decontari-fan.sql și verifica-comanda-rapida-surse.sql
 #      → „REZULTAT OK”;
 #   3. decontul: import, reimport (nu dublează), același virament pe cealaltă cale,
 #      potrivirea după AWB, diferența de sumă, asocierea manuală, ignorarea, drepturile.
@@ -61,17 +61,30 @@ SQL
 ok "imitația Supabase + completările"
 
 for runda in 1 2; do
-  for m in expediere-rapida awb-externe decontari-fan; do
+  for m in expediere-rapida awb-externe decontari-fan comanda-rapida-surse; do
     P < "supabase/$m.sql" >/dev/null 2>&1 || { P < "supabase/$m.sql" 2>&1 | tail -5; picat "migrarea $m (runda $runda)"; }
   done
 done
-ok "migrările 64, 65, 66 rulate de două ori"
+ok "migrările 64, 65, 66, 67 rulate de două ori"
 
-for t in verifica-expediere-rapida verifica-awb-externe verifica-decontari-fan; do
+for t in verifica-expediere-rapida verifica-awb-externe verifica-decontari-fan verifica-comanda-rapida-surse; do
   out=$(P < "scripts/$t.sql" 2>&1)
   echo "$out" | grep -q "REZULTAT OK" || { echo "$out" | tail -5; picat "$t"; }
   ok "$t → REZULTAT OK"
 done
+
+# ---------- 67: anularea și garda ----------
+P < scripts/pre-verifica-comanda-rapida-surse.sql 2>&1 | grep -q "67 deja rulată" || picat "pre-verificarea 67 nu recunoaște funcția"
+P < scripts/anuleaza-comanda-rapida-surse.sql >/dev/null 2>&1 || picat "anularea 67"
+P < scripts/pre-verifica-comanda-rapida-surse.sql 2>&1 | grep -q "ca în git (64)" || picat "anularea 67 n-a pus la loc funcția din 64"
+P >/dev/null 2>&1 <<'SQL'
+create or replace function public.creeaza_comanda_rapida(p_cheie text, p_sursa text, p_client jsonb, p_items jsonb, p_transport numeric default null)
+returns json language plpgsql as $x$ begin return null; end $x$;
+SQL
+out=$(P < supabase/comanda-rapida-surse.sql 2>&1)
+echo "$out" | grep -q "OPRIT" || picat "garda 67 a rescris o funcție necunoscută"
+P < supabase/expediere-rapida.sql >/dev/null 2>&1 && P < supabase/comanda-rapida-surse.sql >/dev/null 2>&1 || picat "67 după garda de amprentă"
+ok "67: anularea pune la loc 64, garda oprește o funcție necunoscută"
 
 # ---------- DECONTUL ----------
 O1=$(Q "insert into orders (numar,nume,email,telefon,adresa,oras,judet,subtotal,livrare,total,awb,awb_date) values ('AP-2026-90001','Ion Pop','','07','x','Roman','Neamt',100,0,100,'7000000000001','{\"ramburs\":100}') returning id" | head -1)

@@ -1261,3 +1261,19 @@ nicio documentație SAGA despre un import de ÎNCASĂRI (chitanțe / extras de b
 (1) dacă SAGA WEB acceptă la `/Import` un XML de încasări și în ce format (de cerut documentația lor);
 (2) cu contabila: încasarea se înregistrează pe factură sau pe extrasul de bancă (contul 5125 / 461 FAN?);
 (3) data încasării = data viramentului (`fan_decontari.data_virament`). Până atunci contabila lucrează cu exportul Excel.
+
+## Comandă rapidă (18 decembrie 2026, migrarea 67) — fosta „Expediere rapidă”
+- **Numele**: „Expediere rapidă” → „Comandă rapidă” (cerut de proprietar); adresa `/admin/expediere-rapida` și ruta
+  `/api/expediere-rapida` NU s-au schimbat. E și locul în care se adaugă o comandă de mână: „+ Adaugă comandă” din Comenzi
+  duce tot aici (un singur formular, nu două).
+- **„Salvează comanda fără AWB”** (`fara_awb`): doar comanda; greutatea nu e cerută, iar kilogramele și dimensiunile scrise
+  rămân în `livrare_greutate_kg` / `livrare_dimensiuni`, gata completate la AWB.
+- **Dimensiunile** sunt opționale: ori toate trei, ori niciuna (regula din 16 septembrie 2026).
+- **Codul poștal** vine din API-ul FAN (`/reports/streets` dă codul pe interval de numere; satele au unul singur), citit la
+  cerere și ținut în cache o săptămână pe localitate (`codPostal` din `lib/fancourier.ts`), nu în bază. Regulile:
+  `lib/cod-postal.mjs` — se completează doar un cod SIGUR, altfel variante sau gol. Măsurat: Roman sub 1 s, București ~8–16 s
+  prima dată, apoi sub 1 s; pe 5.061 de străzi din București, 5.054 au dat exact codul străzii.
+  Câmpul e opțional: verificat pe API, FAN face AWB-ul și cu un cod greșit și rutează după localitate și stradă.
+- **Ștergerea AWB-ului**: același buton (`StergeAwb`) în Comandă rapidă („Ultimele comenzi rapide”), în Livrări (De predat,
+  În tranzit) și în pagina comenzii. Comanda rămâne. Retururile aveau deja ștergerea lor (alt cont FAN).
+- „Reîncearcă AWB” trimite acum și adresa din formular: înainte, o localitate corectată după refuz nu ajungea la FAN.

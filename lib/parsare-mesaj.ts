@@ -1,4 +1,4 @@
-// PARSAREA MESAJULUI CLIENTULUI (Expediere rapidă) — reguli simple, fără AI,
+// PARSAREA MESAJULUI CLIENTULUI (Comandă rapidă) — reguli simple, fără AI,
 // fără serviciu extern. Primește textul lipit din OLX / WhatsApp / SMS și scoate
 // ce poate: nume, telefon, adresă, localitate, județ. Ce nu găsește rămâne gol;
 // operatorul corectează în câmpuri (care rămân editabile).

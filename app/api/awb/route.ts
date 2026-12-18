@@ -14,10 +14,12 @@
 import { NextResponse } from "next/server";
 import { createClient } from "@supabase/supabase-js";
 import { esteEchipa, sbAdmin } from "@/lib/supabase";
-import { etichetaAwb, stergeAwb, verificaConexiunea, tarifTransport, EroareFan } from "@/lib/fancourier";
+import { etichetaAwb, stergeAwb, verificaConexiunea, tarifTransport, codPostal, EroareFan } from "@/lib/fancourier";
 import { citesteColet, genereazaAwbComanda, nr, dim, dimensiuniPartiale } from "@/lib/awb-comanda";
 
 export const dynamic = "force-dynamic";
+// Prima căutare de cod poștal în București citește 7 pagini de la FAN (~8 secunde).
+export const maxDuration = 60;
 
 const nuAi = () => NextResponse.json(
   { ok: false, eroare: "Nu ai dreptul să lucrezi cu AWB-uri. Autentifică-te din nou în panou." }, { status: 401 });
@@ -81,6 +83,13 @@ export async function POST(req: Request) {
       return NextResponse.json({ ok: true, tarif });
     }
 
+    // ---------- codul poștal, după adresă (Comandă rapidă și pagina comenzii) ----------
+    if (body.actiune === "cod_postal") {
+      const judet = String(body.judet ?? "").trim(), localitate = String(body.localitate ?? "").trim();
+      if (!judet || !localitate) return NextResponse.json({ ok: false, eroare: "Completează județul și localitatea." });
+      return NextResponse.json({ ok: true, ...(await codPostal({ judet, localitate, strada: String(body.strada ?? "").slice(0, 300) })) });
+    }
+
     const id = Number(body.comanda_id);
     // O comandă ștearsă din admin (migrarea 55) se tratează ca inexistentă.
     const { data: o } = await sb.from("orders").select("*").eq("id", id).is("sters_la", null).maybeSingle();
@@ -128,7 +137,7 @@ export async function POST(req: Request) {
     if (body.actiune !== "genereaza") return NextResponse.json({ ok: false, eroare: "Acțiune necunoscută." }, { status: 400 });
 
     // Verificările, AWB-ul, salvarea și jurnalul stau în lib/awb-comanda.ts —
-    // același motor ca la Expediere rapidă.
+    // același motor ca la Comandă rapidă.
     const colet = citesteColet(body.colet);
     if (typeof colet === "string") return NextResponse.json({ ok: false, eroare: colet });
     const r = await genereazaAwbComanda(sb, id, colet, body.destinatar ?? undefined, await autor(req));

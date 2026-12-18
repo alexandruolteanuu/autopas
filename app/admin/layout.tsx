@@ -204,8 +204,8 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
             </div>
             {/* Pe telefon rămân doar semnele, ca să încapă și căutarea. */}
             {rol !== "contabil" && (<>
-              <Link href="/admin/expediere-rapida" aria-label="Expediere rapidă" className="inline-flex items-center gap-2 rounded-xl border-2 border-line px-3 py-2 text-sm font-semibold whitespace-nowrap hover:border-acc">
-                <IconMeniu nume="fulger" /><span className="hidden md:inline">Expediere rapidă</span></Link>
+              <Link href="/admin/expediere-rapida" aria-label="Comandă rapidă" className="inline-flex items-center gap-2 rounded-xl border-2 border-line px-3 py-2 text-sm font-semibold whitespace-nowrap hover:border-acc">
+                <IconMeniu nume="fulger" /><span className="hidden md:inline">Comandă rapidă</span></Link>
               <Link href="/admin/produse/nou" aria-label="Adaugă piesă" className="btn-acc !py-2 !px-4 text-sm whitespace-nowrap">
                 +<span className="hidden md:inline">&nbsp;Adaugă piesă</span></Link>
             </>)}

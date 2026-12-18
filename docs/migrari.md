@@ -280,3 +280,10 @@ politici de scriere. Nu rescrie nicio funcție existentă. Pre-verificare: `scri
 (tranzacție anulată, REZULTAT OK = 6 verificări): `scripts/verifica-decontari-fan.sql`; anulare (refuză dacă există
 decontări): `scripts/anuleaza-decontari-fan.sql`. Local, în Docker, 64–66 de două ori + cele trei teste + concurența
 de bază a importului: `scripts/verifica-fan-local.sh`.
+
+67 (`comanda-rapida-surse.sql`, 18 decembrie 2026) — **scrisă, NErulată**: `orders.sursa` acceptă și `pieseauto`, `dezro`;
+`creeaza_comanda_rapida` e rescrisă (corpul din 64, diferă doar lista surselor și textele „Comandă rapidă”), cu gardă de
+amprentă. Nu modifică nicio comandă. Pre-verificare: `scripts/pre-verifica-comanda-rapida-surse.sql`; test (tranzacție
+anulată, REZULTAT OK = 5 verificări): `scripts/verifica-comanda-rapida-surse.sql`; anulare (refuză dacă există comenzi cu
+sursele noi): `scripts/anuleaza-comanda-rapida-surse.sql`. Trecută local, în Docker: `scripts/verifica-fan-local.sh`.
+După ea NU se mai re-rulează 64 (ar pune înapoi lista veche). Se rulează ÎNAINTE de push-ul codului.

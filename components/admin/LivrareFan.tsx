@@ -19,6 +19,9 @@ import { sbBrowser } from "@/lib/supabase";
 import { lei } from "@/lib/format";
 import type { OrderFull } from "@/lib/types";
 import AlegeAdresa from "@/components/AlegeAdresa";
+import CodPostal from "./CodPostal";
+import StergeAwb from "./StergeAwb";
+import { arataEticheta, cereAwb } from "./awbBrowser";
 
 type Tarif = { greutate: number; kmSuplimentari: number; combustibil: number; optiuni: number; asigurare: number;
   faraTva: number; tva: number; total: number; serviciu: string };
@@ -26,15 +29,6 @@ type Colet = { colete: string; greutate: string; lungime: string; latime: string
 
 const camp = "w-full mt-0.5 rounded-lg border-2 border-line px-2.5 py-1.5 text-sm text-ink outline-none focus:border-acc";
 const bani = (n: number) => `${n.toFixed(2).replace(".", ",")} lei`;
-
-async function cere(corp: object) {
-  const sb = sbBrowser();
-  const token = sb ? (await sb.auth.getSession()).data.session?.access_token : null;
-  if (!token) return { ok: false, eroare: "Sesiunea a expirat. Autentifică-te din nou." };
-  const r = await fetch("/api/awb", { method: "POST",
-    headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` }, body: JSON.stringify(corp) });
-  return r.json().catch(() => ({ ok: false, eroare: `Serverul a răspuns cu ${r.status}.` }));
-}
 
 /** „40×30×25", „40x30x25", „40 30 25" -> ["40", "30", "25"]. */
 function dimensiuni(text: string | null | undefined) {
@@ -97,7 +91,7 @@ export function CalculatorTransport() {
   const schimba = (fn: () => void) => { fn(); setT(null); };
   async function calculeaza(e: React.FormEvent) {
     e.preventDefault(); setLucru(true); setMsg("");
-    const j = await cere({ actiune: "tarif", colet: { ...c, cu_ramburs: ramburs }, destinatar: { judet, localitate } });
+    const j = await cereAwb({ actiune: "tarif", colet: { ...c, cu_ramburs: ramburs }, destinatar: { judet, localitate } });
     setLucru(false);
     if (j.ok) setT(j.tarif); else setMsg(j.eroare ?? "Nu s-a putut calcula.");
   }
@@ -132,10 +126,9 @@ export default function LivrareFan({ o, laSchimbare, salveazaManual }: Props) {
   const [pret, setPret] = useState("");
   const [recalculez, setRecalculez] = useState(false);
   const [observatii, setObservatii] = useState("");
-  // După un refuz al FAN la ștergere: operatorul poate scoate AWB-ul doar din admin.
-  const [potDoarAdmin, setPotDoarAdmin] = useState(false);
+  const [codPostal, setCodPostal] = useState("");
   const [ramburs, setRamburs] = useState<string | null>(null);
-  const [lucru, setLucru] = useState<"" | "tarif" | "accept" | "awb" | "eticheta" | "sterge">("");
+  const [lucru, setLucru] = useState<"" | "tarif" | "accept" | "awb" | "eticheta">("");
   const [msg, setMsg] = useState<{ text: string; bun: boolean } | null>(null);
 
   const livrareStabilita = Boolean(o.livrare_stabilit_la);
@@ -150,7 +143,7 @@ export default function LivrareFan({ o, laSchimbare, salveazaManual }: Props) {
 
   async function calculeaza() {
     setLucru("tarif"); setMsg(null);
-    const j = await cere({ actiune: "tarif", comanda_id: o.id, colet,
+    const j = await cereAwb({ actiune: "tarif", comanda_id: o.id, colet,
       destinatar: adresaModificata ? { judet: adresa.judet, localitate: adresa.localitate } : undefined });
     setLucru("");
     if (j.ok) { setTarif(j.tarif); setPret(String(j.tarif.total)); }
@@ -190,11 +183,11 @@ export default function LivrareFan({ o, laSchimbare, salveazaManual }: Props) {
 
   async function genereaza() {
     setLucru("awb"); setMsg(null);
-    const j = await cere({
+    const j = await cereAwb({
       actiune: "genereaza", comanda_id: o.id,
       // Rambursul implicit = doar piesele. Conținutul îl pune serverul („AP-… piese auto”, lib/awb-comanda.ts).
       colet: { ...colet, ramburs: ramburs ?? (o.plata === "ramburs" ? produse : 0), continut: "", observatii },
-      destinatar: adresaModificata ? adresa : undefined,
+      destinatar: { ...(adresaModificata ? adresa : {}), cod_postal: codPostal },
     });
     setLucru("");
     if (j.ok) { setMsg({ text: `✓ AWB ${j.awb} generat.`, bun: true }); laSchimbare(); }
@@ -202,42 +195,12 @@ export default function LivrareFan({ o, laSchimbare, salveazaManual }: Props) {
   }
 
   async function eticheta() {
-    // Fereastra se deschide ÎNAINTE de cerere: deschisă după un `await`,
-    // browserul o consideră pop-up nesolicitat și o blochează.
+    // Fereastra se deschide ÎNAINTE de cerere (vezi `arataEticheta`).
     const w = window.open("", "_blank");
     setLucru("eticheta"); setMsg(null);
-    const sb = sbBrowser();
-    const token = sb ? (await sb.auth.getSession()).data.session?.access_token : null;
-    const r = token ? await fetch(`/api/awb?comanda_id=${o.id}`, { headers: { Authorization: `Bearer ${token}` } }) : null;
+    const e = await arataEticheta(w, o.id, o.awb!);
     setLucru("");
-    if (!r || !r.ok || !(r.headers.get("content-type") ?? "").includes("pdf")) {
-      w?.close();
-      const j = r ? await r.json().catch(() => null) : null;
-      setMsg({ text: j?.eroare ?? "Eticheta nu s-a putut descărca.", bun: false });
-      return;
-    }
-    const url = URL.createObjectURL(await r.blob());
-    if (w) w.location.href = url;
-    else { const a = document.createElement("a"); a.href = url; a.download = `AWB-${o.awb}.pdf`; a.click(); }
-  }
-
-  async function sterge(doarAdmin = false) {
-    const intrebare = doarAdmin
-      ? `Scoți AWB-ul ${o.awb} doar din admin? La FAN rămâne cum e — șterge-l acolo din selfawb.ro dacă mai există.`
-      : `Ștergi AWB-ul ${o.awb} la FAN Courier și din comandă? Poți genera altul după.`;
-    if (!confirm(intrebare)) return;
-    setLucru("sterge"); setMsg(null);
-    const j = await cere({ actiune: "sterge", comanda_id: o.id, doar_admin: doarAdmin });
-    setLucru("");
-    if (j.ok) {
-      setPotDoarAdmin(false);
-      setMsg({ text: j.rezultat === "nu_exista" ? "✓ AWB-ul nu mai exista la FAN; a fost scos din comandă."
-        : j.rezultat === "doar_admin" ? "✓ AWB-ul a fost scos din admin." : "✓ AWB șters la FAN și din comandă.", bun: true });
-      laSchimbare();
-    } else {
-      setPotDoarAdmin(!!j.poate_doar_admin);
-      setMsg({ text: j.eroare ?? "Nu s-a putut șterge.", bun: false });
-    }
+    if (e) setMsg({ text: e, bun: false });
   }
 
   const panouAdresa = (
@@ -261,7 +224,8 @@ export default function LivrareFan({ o, laSchimbare, salveazaManual }: Props) {
   const pasAwb = !o.awb && o.status !== "anulata" && livrareStabilita && !recalculez;
   // Kilogramele de la AWB trebuie să fie cele din calcul, altfel FAN facturează
   // altceva decât i s-a spus clientului.
-  const altaGreutate = pasAwb && (Number(colet.greutate.replace(",", ".")) !== Number(o.livrare_greutate_kg)
+  // O comandă rapidă salvată fără kilograme n-are cu ce să se compare.
+  const altaGreutate = pasAwb && !!o.livrare_greutate_kg && (Number(colet.greutate.replace(",", ".")) !== Number(o.livrare_greutate_kg)
     || (textDimensiuni(colet) ?? "") !== (o.livrare_dimensiuni ?? ""));
 
   return (
@@ -320,6 +284,7 @@ export default function LivrareFan({ o, laSchimbare, salveazaManual }: Props) {
           <label className="block text-[11px] text-mut">Observații pentru curier (opțional)
             <input value={observatii} onChange={(e) => setObservatii(e.target.value)} maxLength={200} placeholder="ex. sunați înainte cu 30 de minute" className={camp} /></label>
           {panouAdresa}
+          <CodPostal judet={adresa.judet} localitate={adresa.localitate} strada={adresa.strada} value={codPostal} onChange={setCodPostal} />
           <button type="button" onClick={genereaza} disabled={!!lucru} className="btn-acc w-full !py-2.5 text-sm">
             {lucru === "awb" ? "Se generează la FAN…" : "Generează AWB"}</button>
           <details className="text-[12px] text-mut">
@@ -353,15 +318,8 @@ export default function LivrareFan({ o, laSchimbare, salveazaManual }: Props) {
             <a href={d?.tracking ?? `https://www.fancourier.ro/awb-tracking/?tracking=${o.awb}`} target="_blank" rel="noopener noreferrer"
               className="rounded-xl border-2 border-line px-3 py-2 text-xs font-bold text-center hover:border-acc">Urmărește coletul</a>
           </div>
-          <div className="flex flex-wrap gap-x-4 gap-y-1">
-            <button type="button" onClick={() => sterge(false)} disabled={!!lucru} className="text-[12px] text-red-600 font-semibold">
-              {lucru === "sterge" ? "Se șterge…" : "Șterge AWB-ul (greșit)"}</button>
-            {/* Apare doar după ce FAN a refuzat ștergerea (ex. AWB de pe alt cont). */}
-            {potDoarAdmin && (
-              <button type="button" onClick={() => sterge(true)} disabled={!!lucru} className="text-[12px] text-steel font-semibold underline underline-offset-2">
-                Scoate AWB-ul doar din admin</button>
-            )}
-          </div>
+          <StergeAwb comandaId={o.id} awb={o.awb} text="Șterge AWB-ul (greșit)"
+            laRezultat={(m, sters) => { setMsg(m); if (sters) laSchimbare(); }} />
         </div>
       )}
 

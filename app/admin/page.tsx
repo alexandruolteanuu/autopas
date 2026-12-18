@@ -79,7 +79,7 @@ export default function Dashboard() {
         <div className="flex items-center gap-3">
           <span className="text-sm text-mut">{new Date().toLocaleDateString("ro-RO", { weekday: "long", day: "numeric", month: "long" })}</span>
           {/* Vânzările OLX / telefon: comandă + AWB dintr-un buton. */}
-          <Link href="/admin/expediere-rapida" className="btn-acc !py-2 !px-4 text-sm">⚡ Expediere rapidă</Link>
+          <Link href="/admin/expediere-rapida" className="btn-acc !py-2 !px-4 text-sm">⚡ Comandă rapidă</Link>
         </div>
       </div>
 

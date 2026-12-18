@@ -1,5 +1,8 @@
 "use client";
-// EXPEDIERE RAPIDĂ — comandă + AWB + etichetă pentru vânzările de pe OLX / telefon / Facebook.
+// COMANDĂ RAPIDĂ (fosta „Expediere rapidă”; adresa a rămas aceeași) — singurul loc din admin
+// în care se adaugă o comandă de mână: vânzările de pe OLX / pieseauto.ro / dez.ro / telefon.
+// Două butoane: „Generează AWB și printează” (comandă + AWB + etichetă) sau „Salvează fără AWB”
+// (doar comanda; coletul nu e obligatoriu, AWB-ul se face mai târziu din pagina ei).
 //
 // Gândit pentru tastatură, pe calculator: lipești mesajul clientului (câmpurile se
 // completează singure), cauți piesa (Enter o adaugă), alegi greutatea, Ctrl+Enter.
@@ -12,13 +15,13 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { sbBrowser } from "@/lib/supabase";
 import { parseazaMesaj } from "@/lib/parsare-mesaj";
+import { SURSE_RAPIDE, type SursaRapida } from "@/lib/surse";
 import AlegeAdresa, { adresaText, type Adresa } from "@/components/AlegeAdresa";
 import SelectorPiese, { totalRanduri, type RandPiesa } from "@/components/admin/SelectorPiese";
+import CodPostal from "@/components/admin/CodPostal";
+import ComenziRapideRecente from "@/components/admin/ComenziRapideRecente";
+import { arataEticheta, cereAwb, cereServer } from "@/components/admin/awbBrowser";
 
-type Sursa = "olx" | "telefon" | "facebook" | "altele";
-const SURSE: { id: Sursa; t: string }[] = [
-  { id: "olx", t: "OLX" }, { id: "telefon", t: "Telefon" }, { id: "facebook", t: "Facebook" }, { id: "altele", t: "Altele" },
-];
 const GREUTATI = [1, 5, 15, 30];
 
 type Anterior = { numar: string; nume: string; telefon: string; email: string; adresa: string; oras: string; judet: string };
@@ -32,32 +35,13 @@ const cheieNoua = () => (typeof crypto !== "undefined" && "randomUUID" in crypto
   ? crypto.randomUUID() : `${Date.now()}-${Math.random().toString(36).slice(2)}`;
 const ADRESA_GOALA: Adresa = { judet: "", localitate: "", strada: "", numar: "" };
 
-async function token() {
-  const sb = sbBrowser();
-  return sb ? (await sb.auth.getSession()).data.session?.access_token ?? null : null;
-}
-
-/** Eticheta PDF într-o fereastră deschisă DEJA (deschisă după un `await`, browserul ar bloca-o). */
-async function arataEticheta(w: Window | null, comandaId: number, awb: string): Promise<string | null> {
-  const t = await token();
-  const r = t ? await fetch(`/api/awb?comanda_id=${comandaId}`, { headers: { Authorization: `Bearer ${t}` } }) : null;
-  if (!r || !r.ok || !(r.headers.get("content-type") ?? "").includes("pdf")) {
-    w?.close();
-    const j = r ? await r.json().catch(() => null) : null;
-    return j?.eroare ?? "Eticheta nu s-a putut descărca. Deschide comanda și apasă „Printează eticheta”.";
-  }
-  const url = URL.createObjectURL(await r.blob());
-  if (w) w.location.href = url;
-  else { const a = document.createElement("a"); a.href = url; a.download = `AWB-${awb}.pdf`; a.click(); }
-  return null;
-}
-
 export default function ExpediereRapida() {
-  const [sursa, setSursa] = useState<Sursa>("olx");
+  const [sursa, setSursa] = useState<SursaRapida>("olx");
   const [mesaj, setMesaj] = useState("");
   const [nume, setNume] = useState("");
   const [telefon, setTelefon] = useState("");
   const [adresa, setAdresa] = useState<Adresa>(ADRESA_GOALA);
+  const [codPostal, setCodPostal] = useState("");
   const [anterior, setAnterior] = useState<Anterior | null>(null);
   const [randuri, setRanduri] = useState<RandPiesa[]>([]);
   const [transport, setTransport] = useState("");
@@ -65,7 +49,9 @@ export default function ExpediereRapida() {
   const [rambursManual, setRambursManual] = useState(false);
   const [greutate, setGreutate] = useState("");
   const [colete, setColete] = useState("1");
+  const [dim, setDim] = useState({ lungime: "", latime: "", inaltime: "" });
   const [observatii, setObservatii] = useState("");
+  const [versiune, setVersiune] = useState(0); // recitește „Ultimele comenzi rapide”
   const [lucru, setLucru] = useState(false);
   const [msg, setMsg] = useState<{ text: string; bun: boolean } | null>(null);
   const [esuat, setEsuat] = useState<Rezultat | null>(null);
@@ -114,14 +100,15 @@ export default function ExpediereRapida() {
   const goleste = useCallback(() => {
     setMesaj(""); setNume(""); setTelefon(""); setAdresa(ADRESA_GOALA); setAnterior(null);
     setRanduri([]); setTransport(""); setRamburs(""); setRambursManual(false);
-    setGreutate(""); setColete("1"); setObservatii(""); setEsuat(null); setCheie(cheieNoua());
+    setGreutate(""); setColete("1"); setDim({ lungime: "", latime: "", inaltime: "" }); setCodPostal(""); setObservatii(""); setEsuat(null); setCheie(cheieNoua());
     setTimeout(() => refMesaj.current?.focus(), 0);
   }, []);
 
-  const colet = () => ({ colete: colete, greutate: greutate, ramburs: ramburs, observatii,
-    lungime: "", latime: "", inaltime: "" });
+  const colet = () => ({ colete: colete, greutate: greutate, ramburs: ramburs, observatii, ...dim });
+  // Adresa din formular pleacă și la „Reîncearcă AWB”: o localitate corectată după refuz ajunge la FAN.
+  const destinatar = () => ({ telefon, judet: adresa.judet, localitate: adresa.localitate, strada: adresaText(adresa), cod_postal: codPostal });
 
-  async function genereaza() {
+  async function genereaza(faraAwb = false) {
     if (trimis.current || lucru) return;
     const lipsa: string[] = [];
     if (!nume.trim()) lipsa.push("numele");
@@ -130,27 +117,37 @@ export default function ExpediereRapida() {
     if (!adresaText(adresa)) lipsa.push("adresa");
     if (!randuri.length) lipsa.push("cel puțin o piesă");
     if (randuri.some((r) => !(n(r.pret) >= 0))) lipsa.push("prețul fiecărei piese");
-    if (!(n(greutate) > 0)) lipsa.push("greutatea");
-    if (!(n(ramburs) >= 0)) lipsa.push("rambursul");
+    if (!faraAwb) {
+      if (!(n(greutate) > 0)) lipsa.push("greutatea");
+      if (!(n(ramburs) >= 0)) lipsa.push("rambursul");
+      if (codPostal && codPostal.length !== 6) lipsa.push("codul poștal cu 6 cifre (sau lasă-l gol)");
+    }
+    const scrise = Object.values(dim).filter((v) => v.trim()).length;
+    if (scrise > 0 && (scrise < 3 || Object.values(dim).some((v) => !(n(v) >= 1)))) lipsa.push("toate cele trei dimensiuni (sau lasă-le goale)");
     if (lipsa.length) { setMsg({ text: `Completează ${lipsa.join(", ")}.`, bun: false }); return; }
 
     trimis.current = true; setLucru(true); setMsg(null); setEsuat(null);
     // Fereastra etichetei se deschide ACUM, cât suntem încă în clicul omului.
-    const w = window.open("", "_blank");
+    const w = faraAwb ? null : window.open("", "_blank");
     try {
-      const t = await token();
-      if (!t) { w?.close(); setMsg({ text: "Sesiunea a expirat. Autentifică-te din nou.", bun: false }); return; }
-      const r = await fetch("/api/expediere-rapida", {
-        method: "POST", headers: { "Content-Type": "application/json", Authorization: `Bearer ${t}` },
-        body: JSON.stringify({
-          cheie, sursa,
-          client: { nume, telefon, adresa: adresaText(adresa), oras: adresa.localitate, judet: adresa.judet, observatii: "" },
+      const j = await cereServer("/api/expediere-rapida", {
+          cheie, sursa, fara_awb: faraAwb,
+          client: { nume, telefon, adresa: adresaText(adresa), oras: adresa.localitate, judet: adresa.judet, observatii: faraAwb ? observatii : "" },
           items: randuri.map((x) => ({ id: x.id, pret: x.pret, cantitate: x.cantitate })),
-          transport, colet: colet(),
-        }),
+          transport, colet: colet(), destinatar: destinatar(),
       });
-      const j = await r.json().catch(() => ({ ok: false, eroare: `Serverul a răspuns cu ${r.status}.` }));
-      if (!j.ok) { w?.close(); setMsg({ text: j.eroare ?? "Nu s-a putut crea comanda.", bun: false }); return; }
+      if (!j.ok) {
+        w?.close();
+        // Rețeaua a căzut: cheia rămâne aceeași, deci butonul apăsat din nou NU dublează comanda.
+        setMsg({ text: `${j.eroare ?? "Nu s-a putut crea comanda."}${j.retea ? " Apasă din nou — comanda nu se dublează." : ""}`, bun: false });
+        return;
+      }
+      setVersiune((v) => v + 1);
+      if (faraAwb && !j.awb) {
+        setMsg({ text: `✓ Comanda ${j.numar} e salvată, fără AWB. O găsești în Comenzi și în Livrări, la „De predat”.`, bun: true });
+        goleste();
+        return;
+      }
       if (!j.awb || j.eroareAwb) {
         // Comanda e salvată; doar AWB-ul a picat. Formularul NU se golește.
         w?.close();
@@ -161,10 +158,6 @@ export default function ExpediereRapida() {
       const e = await arataEticheta(w, j.id, j.awb);
       setMsg({ text: `✓ AWB ${j.awb} generat pentru ${j.numar}.${e ? ` ${e}` : ""}`, bun: !e });
       goleste();
-    } catch (e) {
-      w?.close();
-      // Rețeaua a căzut: cheia rămâne aceeași, deci „Generează” din nou NU dublează comanda.
-      setMsg({ text: `Legătura cu serverul a căzut (${(e as Error).message}). Apasă din nou — comanda nu se dublează.`, bun: false });
     } finally {
       trimis.current = false; setLucru(false);
     }
@@ -175,15 +168,11 @@ export default function ExpediereRapida() {
     trimis.current = true; setLucru(true); setMsg(null);
     const w = window.open("", "_blank");
     try {
-      const t = await token();
-      const r = await fetch("/api/awb", {
-        method: "POST", headers: { "Content-Type": "application/json", Authorization: `Bearer ${t}` },
-        body: JSON.stringify({ actiune: "genereaza", comanda_id: esuat.id, colet: colet() }),
-      });
-      const j = await r.json().catch(() => ({ ok: false, eroare: `Serverul a răspuns cu ${r.status}.` }));
+      const j = await cereAwb({ actiune: "genereaza", comanda_id: esuat.id, colet: colet(), destinatar: destinatar() });
       if (!j.ok) { w?.close(); setMsg({ text: `AWB-ul tot nu s-a generat pentru ${esuat.numar}: ${j.eroare}`, bun: false }); return; }
       const e = await arataEticheta(w, esuat.id, j.awb);
       setMsg({ text: `✓ AWB ${j.awb} generat pentru ${esuat.numar}.${e ? ` ${e}` : ""}`, bun: !e });
+      setVersiune((v) => v + 1);
       goleste();
     } finally {
       trimis.current = false; setLucru(false);
@@ -191,7 +180,7 @@ export default function ExpediereRapida() {
   }
 
   // Ctrl+Enter (sau Cmd+Enter) de oriunde din pagină.
-  const ref = useRef(genereaza); ref.current = esuat ? reincearcaAwb : genereaza;
+  const ref = useRef<() => void>(() => {}); ref.current = esuat ? reincearcaAwb : () => genereaza();
   useEffect(() => {
     const k = (e: KeyboardEvent) => { if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) { e.preventDefault(); ref.current(); } };
     window.addEventListener("keydown", k);
@@ -201,8 +190,8 @@ export default function ExpediereRapida() {
   return (
     <div className="space-y-4 max-w-5xl">
       <div className="flex items-end justify-between flex-wrap gap-2">
-        <div><div className="dim">Comandă + AWB + etichetă, dintr-un singur buton</div>
-          <h1 className="font-disp font-bold text-2xl mt-1">Expediere rapidă</h1></div>
+        <div><div className="dim">Comandă din OLX, pieseauto.ro, dez.ro sau telefon — cu AWB sau fără</div>
+          <h1 className="font-disp font-bold text-2xl mt-1">Comandă rapidă</h1></div>
         <span className="text-xs text-mut">Ctrl+Enter = Generează · Enter în căutare = adaugă piesa</span>
       </div>
 
@@ -224,7 +213,7 @@ export default function ExpediereRapida() {
         {/* ---------- STÂNGA: clientul ---------- */}
         <div className="card p-4 space-y-3">
           <div className="flex gap-1.5 flex-wrap" role="radiogroup" aria-label="Sursa">
-            {SURSE.map((s) => (
+            {SURSE_RAPIDE.map((s) => (
               <button key={s.id} type="button" role="radio" aria-checked={sursa === s.id} onClick={() => setSursa(s.id)}
                 className={`rounded-lg border-2 px-3 py-1 text-sm font-semibold ${sursa === s.id ? "border-acc bg-acc/10" : "border-line text-mut"}`}>
                 {s.t}</button>
@@ -258,7 +247,8 @@ export default function ExpediereRapida() {
           <div className="grid grid-cols-2 gap-2">
             <AlegeAdresa stil="admin" value={adresa} onChange={setAdresa} />
           </div>
-          <label className={eticheta}>Observații pe AWB (opțional)
+          <CodPostal judet={adresa.judet} localitate={adresa.localitate} strada={adresaText(adresa)} value={codPostal} onChange={setCodPostal} />
+          <label className={eticheta}>Observații pentru curier (opțional)
             <input value={observatii} maxLength={200} onChange={(e) => setObservatii(e.target.value)} className={camp} /></label>
         </div>
 
@@ -293,14 +283,32 @@ export default function ExpediereRapida() {
             </div>
           </div>
 
-          <button type="button" onClick={esuat ? reincearcaAwb : genereaza} disabled={lucru}
+          {/* Ori toate trei, ori niciuna — ca în pagina comenzii. */}
+          <div>
+            <span className={eticheta}>Dimensiuni colet, cm (opțional)</span>
+            <div className="grid grid-cols-3 gap-2">
+              {([["lungime", "Lungime"], ["latime", "Lățime"], ["inaltime", "Înălțime"]] as const).map(([k, t]) => (
+                <input key={k} inputMode="numeric" value={dim[k]} placeholder={t} aria-label={`${t} în cm`} className={camp}
+                  onChange={(e) => setDim({ ...dim, [k]: e.target.value })} />
+              ))}
+            </div>
+          </div>
+
+          <button type="button" onClick={esuat ? reincearcaAwb : () => genereaza()} disabled={lucru}
             className="btn-acc w-full !py-2.5 text-sm disabled:opacity-40">
             {lucru ? "Se generează…" : esuat ? `Reîncearcă AWB pentru ${esuat.numar} (Ctrl+Enter)` : "Generează AWB și printează (Ctrl+Enter)"}
           </button>
+          {!esuat && (
+            <button type="button" onClick={() => genereaza(true)} disabled={lucru}
+              className="w-full rounded-xl border-2 border-line px-4 py-2 text-sm font-semibold hover:border-acc disabled:opacity-40">
+              Salvează comanda fără AWB</button>
+          )}
           <p className="text-[11px] text-mut">Fără opțiuni (fără deschidere la livrare, FANbox, asigurare) — ca butonul de AWB din comandă.
             Comanda se creează confirmată și intră în Livrări (AWB) și la facturare.</p>
         </div>
       </div>
+
+      <ComenziRapideRecente versiune={versiune} />
     </div>
   );
 }

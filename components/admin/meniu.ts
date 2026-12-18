@@ -20,7 +20,7 @@ export const MENIU: Grup[] = [
   { titlu: "Vânzări", intrari: [
     // Comenzi, Livrări și Cereri au taburile în pagina lor (cu numărători), nu aici.
     { href: "/admin/comenzi", t: "Comenzi", ic: "comenzi", roluri: TOTI, badge: "comenzi" },
-    { href: "/admin/expediere-rapida", t: "Expediere rapidă", ic: "fulger", roluri: DEPOZIT },
+    { href: "/admin/expediere-rapida", t: "Comandă rapidă", ic: "fulger", roluri: DEPOZIT },
     { href: "/admin/expedieri", t: "Livrări (AWB)", ic: "livrari", roluri: DEPOZIT },
     { href: "/admin/cereri", t: "Cereri", ic: "cereri", roluri: DEPOZIT, badge: "cereri" },
     { href: "/admin/clienti", t: "Clienți", ic: "clienti", roluri: DEPOZIT },

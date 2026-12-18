@@ -1,6 +1,6 @@
 // AWB PENTRU O COMANDĂ — singurul loc care generează AWB-ul unei comenzi și îl
 // scrie în ea. Îl folosesc butonul din detaliul comenzii (`app/api/awb`) și
-// Expedierea rapidă (`app/api/expediere-rapida`), ca regulile să stea într-un loc.
+// Comanda rapidă (`app/api/expediere-rapida`), ca regulile să stea într-un loc.
 //
 // REFERINȚA (cerut de proprietar, 15 decembrie 2026): numărul comenzii pleacă și
 // în `costCenter`, și în `content` („AP-2026-02150 piese auto”). Raportul de
@@ -15,7 +15,7 @@ export type ColetCerut = {
   lungime: number | null; latime: number | null; inaltime: number | null;
   ramburs: number; observatii: string;
 };
-export type AdresaCeruta = { telefon?: string; judet?: string; localitate?: string; strada?: string };
+export type AdresaCeruta = { telefon?: string; judet?: string; localitate?: string; strada?: string; cod_postal?: string };
 
 export type RezultatAwb =
   | { ok: true; awb: string; tarif: number; tva: number; tracking: string }
@@ -73,7 +73,10 @@ export async function genereazaAwbComanda(
     judet: String(adresa?.judet ?? o.judet).trim(),
     localitate: String(adresa?.localitate ?? o.oras).trim(),
     strada: String(adresa?.strada ?? o.adresa).trim(),
+    codPostal: String(adresa?.cod_postal ?? "").trim() || null,
   };
+  if (dest.codPostal && !/^\d{6}$/.test(dest.codPostal))
+    return { ok: false, eroare: "Codul poștal are 6 cifre. Corectează-l sau lasă-l gol." };
 
   let r;
   try {
@@ -85,7 +88,7 @@ export async function genereazaAwbComanda(
   const awb_date = {
     colete: colet.colete, greutate: colet.greutate, lungime: colet.lungime, latime: colet.latime, inaltime: colet.inaltime,
     ramburs: colet.ramburs, serviciu: r.serviciu, tarif: r.tarif, tva: r.tva, tracking: r.tracking,
-    destinatar: { telefon: dest.telefon, judet: dest.judet, localitate: dest.localitate, strada: dest.strada },
+    destinatar: { telefon: dest.telefon, judet: dest.judet, localitate: dest.localitate, strada: dest.strada, cod_postal: dest.codPostal },
   };
   const { error } = await sb.from("orders")
     .update({ awb: r.awb, awb_generat_la: new Date().toISOString(), awb_date }).eq("id", id);

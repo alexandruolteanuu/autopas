@@ -20,7 +20,9 @@
 // Nicio opțiune suplimentară pe AWB (`options: []`) — decizia proprietarului din
 // 15 septembrie 2026: coletul NU se deschide la livrare.
 // ============================================================
+import { unstable_cache } from "next/cache";
 import { sbAdmin } from "./supabase";
+import { compacteaza, gasesteCod } from "./cod-postal.mjs";
 import type { Integrari } from "./settings";
 import { telefonNational } from "./format";
 
@@ -145,6 +147,8 @@ function traduce(erori: any, dest: Destinatar): string {
 export type Destinatar = {
   nume: string; persoana_contact?: string | null; telefon: string; email?: string | null;
   judet: string; localitate: string; strada: string;
+  /** Opțional: FAN generează AWB-ul și fără el (verificat 18 decembrie 2026). */
+  codPostal?: string | null;
 };
 /** Dimensiunile sunt OPȚIONALE (cerut de proprietar, 16 septembrie 2026 — așa lucrează și în
  *  selfAWB): `null` = nu se trimit la FAN. Verificat pe API: AWB-ul și tariful merg fără ele,
@@ -198,7 +202,8 @@ export async function genereazaAwb(dest: Destinatar, colet: Colet, cfg?: ConfigF
           // „+40734…” ar ieși pe AWB „40734…”: FAN scoate doar „+”.
           phone: telefonNational(dest.telefon),
           email: dest.email ?? undefined,
-          address: { county: faraDiacritice(dest.judet), locality: faraDiacritice(dest.localitate), street: dest.strada },
+          address: { county: faraDiacritice(dest.judet), locality: faraDiacritice(dest.localitate), street: dest.strada,
+            ...(dest.codPostal ? { zipCode: dest.codPostal } : {}) },
         },
       }],
     },
@@ -272,6 +277,27 @@ export async function tarifTransport(
     combustibil: Number(t.fuelCost) || 0, optiuni: Number(t.optionsCost) || 0, asigurare: Number(t.insuranceCost) || 0,
     faraTva: Number(t.costNoVAT) || 0, tva: Number(t.vat) || 0, total: Number(t.total) || 0, serviciu,
   };
+}
+
+/**
+ * Codul poștal al unei adrese, din nomenclatorul FAN (regulile: lib/cod-postal.mjs).
+ * Străzile unei localități se citesc o dată pe săptămână și se țin în cache: Bucureștiul are
+ * 7 pagini și durează ~8 secunde prima dată, un oraș ca Roman sub o secundă (măsurat).
+ */
+export async function codPostal(dest: Pick<Destinatar, "judet" | "localitate" | "strada">): Promise<{ cod: string | null; variante: string[] }> {
+  const judet = faraDiacritice(dest.judet), localitate = faraDiacritice(dest.localitate);
+  const strazi = await unstable_cache(async () => {
+    const cfg = await configFan();
+    if (!cfg.user || !cfg.parola) throw new EroareFan("FAN Courier nu e configurat. Completează contul în Admin → Integrări.");
+    const pagina = (p: number) => cere(cfg, "/reports/streets", { query: { county: judet, locality: localitate, perPage: "1000", page: String(p) } });
+    const prima = await pagina(1);
+    const rest = await Promise.all(Array.from({ length: Math.max(0, Math.ceil((Number(prima?.total) || 0) / 1000) - 1) }, (_, i) => pagina(i + 2)));
+    const lista = compacteaza([prima, ...rest].flatMap((d) => d?.data ?? []));
+    // Un răspuns gol nu se ține minte o săptămână: poate fi o scăpare de moment a lor.
+    if (!lista.length) throw new EroareFan("FAN nu are coduri poștale pentru localitatea asta.");
+    return lista;
+  }, ["fan-coduri-postale", judet, localitate], { revalidate: 7 * 86400 })();
+  return gasesteCod(strazi, dest.strada);
 }
 
 /** Eticheta AWB, ca PDF. A4 e ce scoate orice imprimantă de birou. */

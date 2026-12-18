@@ -29,6 +29,16 @@ function ComenziInner() {
   const [piese, setPiese] = useState<Record<number, LiniePiesa[]>>({});
   const [contor, setContor] = useState<Record<string, number>>({});
   const [gata, setGata] = useState(false);
+  // Contabilul vede comenzile, dar nu adaugă (ca în meniu, unde n-are Comandă rapidă).
+  const [poateAdauga, setPoateAdauga] = useState(false);
+  useEffect(() => {
+    const sb = sbBrowser(); if (!sb) return;
+    sb.auth.getSession().then(async ({ data }) => {
+      const id = data.session?.user.id; if (!id) return;
+      const { data: p } = await sb.from("profiles").select("role").eq("id", id).maybeSingle();
+      setPoateAdauga(p?.role === "admin" || p?.role === "operator");
+    });
+  }, []);
 
   const incarca = useCallback(async () => {
     const sb = sbBrowser(); if (!sb) return;
@@ -83,7 +93,10 @@ function ComenziInner() {
     <div className="space-y-4">
       <div className="flex items-end justify-between flex-wrap gap-3">
         <div><div className="dim">Administrare</div><h1 className="font-disp font-bold text-2xl mt-1">Comenzi</h1></div>
-        <button onClick={exportSaga} className="rounded-xl bg-ok/10 text-ok border-2 border-ok/30 px-4 py-2 text-sm font-semibold hover:bg-ok/20">Export Saga (CSV)</button>
+        <div className="flex flex-wrap gap-2">
+          <button onClick={exportSaga} className="rounded-xl bg-ok/10 text-ok border-2 border-ok/30 px-4 py-2 text-sm font-semibold hover:bg-ok/20">Export Saga (CSV)</button>
+          {poateAdauga && <Link href="/admin/expediere-rapida" className="btn-acc !py-2 !px-4 text-sm">+ Adaugă comandă</Link>}
+        </div>
       </div>
 
       <div className="flex flex-wrap gap-2">
