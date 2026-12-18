@@ -1,5 +1,5 @@
 // ============================================================
-// CELE PATRU TESTE ESENȚIALE ALE PASULUI 13 (lib/saga-emitere.mjs, migrarea 60)
+// CELE CINCI TESTE ESENȚIALE ALE PASULUI 13 (lib/saga-emitere.mjs, migrarea 60)
 //
 // Fără rețea și fără bază: clientul SAGA ADEVĂRAT (lib/saga-api.mjs) cu un `fetch`
 // simulat, plus depozitul facturilor imitat în memorie (aceleași reguli ca funcțiile
@@ -9,7 +9,8 @@
 //       retrimitere cu numărul nou, emisă;
 //   (c) o încercare fără răspuns (timeout), apoi „operata manual deja” pe același număr
 //       → emisă, FĂRĂ renumerotare.
-//   (d) eroarea generică „la importul fișierului”, apoi „deja” → la fel ca (c).
+//   (d) eroarea generică „la importul fișierului”, apoi „deja” → la fel ca (c);
+//   (e) „Fișierul … deja există” → de verificat (al nostru) sau renumerotare (al altei comenzi).
 // Textul „deja” e cel real, din jurnalul SAGA (PAP FE 14210, 11.11.2026, HTTP 422).
 //
 // Folosire: node scripts/verifica-saga-emitere-un-buton.mjs   (iese cu cod 1 la prima picată)
@@ -139,4 +140,22 @@ for (const [status, mesaj] of [[400, "A aparut o eroare la importul fisierului."
   ok(r2.stare === "confirmata" && r2.numar === 14296 && dep.db.f.renumerotari === 0, `(d) HTTP ${status}, apoi „deja” → emisă, același număr, fără a doua factură`);
 }
 
-console.log(`\nREZULTAT OK: ${n} verificări (4 teste).`);
+// (e) „FIȘIERUL … DEJA EXISTĂ” (texte reale, PAP FE 15144, 18 decembrie 2026)
+const generic = { status: 400, corp: '{"stare_import":2,"success":false,"message":"A aparut o eroare la importul fisierului.","error_code":"NotSet","error_details":[]}' };
+const existent = { status: 400, corp: `{"success":false,"message":"Fisierul 'F_RO36608590_PAP_FE_14296_17_11_2026.xml' deja exista.","error_code":"NotSet","error_details":[]}` };
+{
+  const dep = depozitFacturi();
+  const s = sagaSimulat([generic, existent]);
+  await lucreazaFactura({ id: 77, token: "TOKEN-1", client: s.client, depozit: dep, setariSaga: SETARI });
+  dep.acum = () => Date.now() + 2 * 60_000;
+  const r = await lucreazaFactura({ id: 77, client: s.client, depozit: dep, setariSaga: SETARI, acum: dep.acum, pana: dep.acum() + 40_000 });
+  ok(r.stare === "de_verificat" && r.numar === 14296 && dep.db.f.renumerotari === 0, "(e) fișierul e al nostru → de verificat, numărul păstrat");
+}
+{
+  const dep = depozitFacturi();
+  const s = sagaSimulat([existent, { status: 200, corp: '{"success":true}' }]);
+  const r = await lucreazaFactura({ id: 77, token: "TOKEN-1", client: s.client, depozit: dep, setariSaga: SETARI });
+  ok(r.stare === "confirmata" && r.numar === 14297, "(e) fișierul e al altei comenzi → numărul următor");
+}
+
+console.log(`\nREZULTAT OK: ${n} verificări (5 teste).`);

@@ -3778,4 +3778,7 @@ față de începutul titlului.
   o primise totuși, a doua apăsare putea da renumerotare și o A DOUA factură pentru aceeași comandă.
 - Acum mesajul generic = „fără răspuns” (`MESAJ_GENERIC`, `lib/saga-emitere.mjs`): același număr, reîncercare din fundal;
   „operata manual deja” înseamnă atunci că e a noastră → emisă. Valabil și la NIR (aceeași `citesteRaspuns`).
-- De confirmat din `facturi_incercari`: codul HTTP real și dacă există deja facturi dublate. Cauza din SAGA e necunoscută.
+- Jurnalul real (citit pe 18 decembrie): HTTP 400, `stare_import: 2`, la TOATE cele 4 fișiere noi din ziua aceea; până pe
+  17 decembrie importurile mergeau, cu același format de XML. Retrimiterea dă 400 „Fisierul '…' deja exista.”
+- „Fisierul deja exista” = `fisier_existent`: trimis tot de factura asta → `de_verificat`, numărul rămâne; altfel → renumerotare.
+- Urmări de verificat în SAGA: AP-2026-02274 a plecat pe 15129 ȘI pe 15142; 15144 = AP-2026-02278, nu AP-2026-02277.
