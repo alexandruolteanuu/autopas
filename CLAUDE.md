@@ -94,8 +94,8 @@ Rulare manuală în Supabase, o singură dată fiecare, în ordine:
 - **Aplicate pe producție: 1–45, 47–58, 60, 61 și 62** (62 confirmată pe 11 dec. 2026: `nir_incercari` există).
   **46 e scrisă, NErulată** (AWB de retur; așteaptă contul ocazional FAN). **59 e scrisă, NErulată** (ceasul
   pg_cron al cozii OLX). **64, 65 și 66 sunt RULATE** (15 dec. 2026: Expediere rapidă, AWB-uri din afara site-ului, Decontări FAN;
-  teste REZULTAT OK, raportate de proprietar). **67 e scrisă, NErulată** (sursele pieseauto.ro / dez.ro la Comandă rapidă;
-  se rulează ÎNAINTE de push-ul codului ei).
+  teste REZULTAT OK, raportate de proprietar). **67 e RULATĂ** (18 dec. 2026: sursele pieseauto.ro / dez.ro
+  la Comandă rapidă; test REZULTAT OK, raportat de proprietar).
 - Detaliile fiecăreia: **`docs/migrari.md`**.
 
 Reguli pentru migrări noi:
