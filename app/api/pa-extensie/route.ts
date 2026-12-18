@@ -6,12 +6,15 @@
 //   · eroare  { tip, detalii }    → dispozitivul în alertă + jurnal (același fel de eroare: o dată la 30 de minute)
 //   · formular { id, formular, alegere } → HTML-ul formularului „Propune ofertă” (gol, netrimis), o singură dată: din el se
 //                                  scrie etapa de trimitere. Stă în jurnal; se descarcă din panou.
+//   · oferta  { id, faza: "permisiune" } → { da } : se poate apăsa „Adaugă oferta”? (da = o singură dată)
+//             { id, faza: "rezultat", rezultat, mesaj, pagina } → confirmata / esuata / de_verificat (lib/pa-oferte.ts)
 // După fiecare citire cererile se potrivesc cu stocul (lib/pa-motor.ts); o greșeală acolo nu oprește citirea.
 // Nu se scrie în jurnal seria de șasiu sau localitatea (se păstrează 90 de zile, doar în `pa_cereri`).
 import { NextResponse } from "next/server";
 import { createHash } from "node:crypto";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { sbAdmin } from "@/lib/supabase";
+import { permiteTrimiterea, rezultatulOfertei, urmatoareaOferta } from "@/lib/pa-oferte";
 import { potrivesteNoi } from "@/lib/pa-motor";
 import { cerereDinLista, detaliiCerere, textCurat, MAX_CERERI_LOT } from "@/lib/pa-date.mjs";
 
@@ -87,8 +90,10 @@ export async function POST(req: Request) {
       verifica(e);
       const merge = b.stare === "activ" && s?.pornit === true;
       if (merge) await potriveste(sb);
+      // Doar versiunile care știu să trimită primesc oferte (1.2.0+) și o spun singure.
+      const oferta = merge && b.stie_oferte === true ? await urmatoareaOferta(sb, d.id) : null;
       return NextResponse.json({ ok: true, nume: d.nume, pornit: s?.pornit === true, mod: s?.mod ?? "observare",
-        verificare_secunde: s?.verificare_secunde ?? 120, de_citit: merge ? await deCitit(sb) : [], de_invatat: merge ? await deInvatat(sb) : null });
+        verificare_secunde: s?.verificare_secunde ?? 120, de_citit: merge ? await deCitit(sb) : [], de_invatat: merge ? await deInvatat(sb) : null, oferta });
     }
 
     if (b.actiune === "lista") {
@@ -129,6 +134,18 @@ export async function POST(req: Request) {
       const formular = html(b.formular);
       verifica((await sb.from("pa_jurnal").insert({ eveniment: formular ? "formular_oferta" : "formular_necitit",
         detalii: { formular, alegere: html(b.alegere) }, cerere_id: b.id, dispozitiv_id: d.id })).error);
+      await semneaza();
+      return NextResponse.json({ ok: true });
+    }
+
+    if (b.actiune === "oferta") {
+      if (!Number.isSafeInteger(b.id)) return nu("Ofertă fără număr.", 400);
+      if (b.faza === "permisiune") return NextResponse.json({ ok: true, da: await permiteTrimiterea(sb, b.id, d.id) });
+      if (b.faza !== "rezultat" || !["confirmata", "esuata", "de_verificat"].includes(b.rezultat)) return nu("Rezultat necunoscut.", 400);
+      const mesaj = textCurat(b.mesaj, 300);
+      const cerere = await rezultatulOfertei(sb, b.id, d.id, b.rezultat, mesaj);
+      verifica((await sb.from("pa_jurnal").insert({ eveniment: `oferta_${b.rezultat}`, cerere_id: cerere, dispozitiv_id: d.id,
+        detalii: { oferta: b.id, mesaj, pagina: typeof b.pagina === "string" ? b.pagina.slice(0, 100_000) : null } })).error);
       await semneaza();
       return NextResponse.json({ ok: true });
     }

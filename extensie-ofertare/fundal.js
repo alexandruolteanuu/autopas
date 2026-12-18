@@ -1,7 +1,7 @@
 // ============================================================
-// FUNDALUL EXTENSIEI — un tur la 2 minute, într-un singur tab de lucru. Versiunea asta nu trimite oferte.
+// FUNDALUL EXTENSIEI — un tur la 2 minute, într-un singur tab de lucru. Trimite DOAR ofertele alese în panou.
 //
-//   puls la site (primește setările) → lista „Nu am ofertat încă” → trimite cererile → deschide pe rând,
+//   puls la site (primește setările) → oferta aleasă de om în panou, dacă e una → lista „Nu am ofertat încă” → trimite cererile → deschide pe rând,
 //   cu pauză, cererile noi cerute de site → le trimite.
 //
 // Reguli: nu ocolește nicio verificare și nu imită un om. La pagină de verificare, delogare, refuz (403/429)
@@ -10,6 +10,7 @@
 // ============================================================
 const SITE_IMPLICIT = "https://autopas-dezmembrari.ro";
 const LISTA = (n) => `https://www.pieseauto.ro/cereri-piese-auto/pagina-${n}?stare=0&is_new_relisted=1&nl=3&active=0&subscription=1`;
+const LISTA_OFERTATE = "https://www.pieseauto.ro/cereri-piese-auto/pagina-1?stare=0&is_new_relisted=1&nl=4&active=0&subscription=1";
 const ALARMA = "tur";
 const PAUZA_PAGINI = 6000;        // între două pagini deschise
 const MAX_PAGINI = 4;             // pagini de listă pe tur, după o pauză lungă
@@ -101,6 +102,37 @@ async function citesteFormularul() {
   finally { await chrome.tabs.update(id, { url: "about:blank" }).catch(() => {}); }
 }
 
+/** Cheamă o funcție din parser.js în tabul de lucru. `null` = pagina a plecat sau n-a răspuns la timp. */
+async function inPagina(functie, o, ms = 60_000) {
+  const id = await tabLucru();
+  return Promise.race([
+    chrome.scripting.executeScript({ target: { tabId: id }, args: [functie, o], func: (f, x) => globalThis.AutopasParser[f](document, x) }).then(([r]) => r?.result ?? null, () => null),
+    astept(ms).then(() => null),
+  ]);
+}
+
+/** O ofertă aleasă de om. `false` = turul se oprește aici (extensia s-a oprit sau pagina e ciudată). */
+async function trimiteOferta(o) {
+  const spune = (rezultat, mesaj, pagina = null) => laSite("oferta", { id: o.id, faza: "rezultat", rezultat, mesaj, pagina });
+  const p = await citestePagina(o.url);
+  if (p.stare === "negasita") { await spune("esuata", "Cererea nu mai există pe pieseauto.ro."); return true; }
+  if (!(await verificaStarea(p, ["cerere"]))) { await spune("esuata", `Pagina cererii nu s-a putut citi (${p.stare}). N-a plecat nimic.`); return false; }
+  const c = await inPagina("completeaza", o);
+  if (!c?.ok) { await spune("esuata", `Necompletată: ${c?.motiv ?? "pagina n-a răspuns"}. N-a plecat nimic.`); return true; }
+  if (!(await local("pornit")).pornit) { await spune("esuata", "Extensia a fost oprită înainte de trimitere."); return false; }
+  // Site-ul scrie „trimisa” ÎNAINTE de apăsare: orice s-ar întâmpla după, oferta nu mai pleacă a doua oară.
+  if (!(await laSite("oferta", { id: o.id, faza: "permisiune" })).da) return true;
+  const a = await inPagina("apasa", o, 40_000);
+  if (a?.rezultat === "esuata") { await spune("esuata", a.mesaj, a.pagina); return true; }
+  // Confirmarea: oferta se vede la cerere, sau cererea a trecut la „Am ofertat deja”.
+  await astept(PAUZA_PAGINI);
+  const d = await citestePagina(o.url);
+  let vazuta = d.stare === "cerere" && await inPagina("seVedeOferta", o, 10_000) === true;
+  if (!vazuta) { await astept(PAUZA_PAGINI); const l = await citestePagina(LISTA_OFERTATE); vazuta = l.stare === "lista" && l.cereri.some((x) => x.id === o.cerere_id); }
+  await spune(vazuta ? "confirmata" : "de_verificat", vazuta ? (c.anunt ? null : "Fără anunț și poze: anunțul nu s-a găsit.") : "S-a apăsat „Adaugă oferta”, dar oferta nu s-a văzut pe pieseauto.ro.", a?.pagina ?? null);
+  return true;
+}
+
 /** `true` = se poate continua. Oprește extensia la ce cere un om, sau la a treia pagină de neînțeles la rând. */
 async function verificaStarea(p, asteptate) {
   if (asteptate.includes(p.stare)) { await pune({ ciudate: 0 }); return true; }
@@ -120,13 +152,19 @@ async function tur() {
   const { inLucru } = await chrome.storage.session.get("inLucru");
   if (inLucru && Date.now() - inLucru < MAX_TUR) return;
   await chrome.storage.session.set({ inLucru: Date.now() });
+  // Chrome adoarme fundalul după 30 de secunde fără activitate; în mijlocul unei oferte n-are voie.
+  const treaz = setInterval(() => chrome.runtime.getPlatformInfo(), 20_000);
   try {
-    const s = await laSite("puls", { stare: pornit ? "activ" : "oprit", detalii: pornit ? null : MOTIVE[oprit_tip] ?? null });
+    const s = await laSite("puls", { stie_oferte: true, stare: pornit ? "activ" : "oprit", detalii: pornit ? null : MOTIVE[oprit_tip] ?? null });
     await pune({ mod: s.mod, pornitSite: s.pornit });
     await potrivesteAlarma(s.verificare_secunde);
     if (!pornit) return;
     if (!s.pornit) return arata("galben", "Oprită din panoul site-ului.");
 
+    if (s.oferta) {
+      if (!(await trimiteOferta(s.oferta))) return;
+      await astept(PAUZA_PAGINI);
+    }
     let deCitit = s.de_citit ?? [];
     const { citita } = await local("citita");
     const pagini = citita ? MAX_PAGINI : PAGINI_PRIMA_DATA;
@@ -166,6 +204,7 @@ async function tur() {
     if (e.token) await opreste("token");
     else await arata("galben", `Nu pot vorbi cu site-ul: ${e.message}`);
   } finally {
+    clearInterval(treaz);
     await chrome.storage.session.remove("inLucru");
   }
 }
