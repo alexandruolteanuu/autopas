@@ -1277,3 +1277,7 @@ nicio documentație SAGA despre un import de ÎNCASĂRI (chitanțe / extras de b
 - **Ștergerea AWB-ului**: același buton (`StergeAwb`) în Comandă rapidă („Ultimele comenzi rapide”), în Livrări (De predat,
   În tranzit) și în pagina comenzii. Comanda rămâne. Retururile aveau deja ștergerea lor (alt cont FAN).
 - „Reîncearcă AWB” trimite acum și adresa din formular: înainte, o localitate corectată după refuz nu ajungea la FAN.
+- **Factura din Comandă rapidă** (18 decembrie 2026, cerut de proprietar): „Emite factura” apare lângă mesajul de după salvare
+  și pe fiecare rând din „Ultimele comenzi rapide” (`components/admin/EmiteFactura.tsx`). Același drum ca în pagina comenzii
+  (`emiteSiAsteapta({ order_id })`), fără migrare. NU e automată: o factură trimisă în SAGA se corectează doar prin storno.
+  Doar admin / contabil. Comanda rapidă e mereu pe persoană fizică: pentru o firmă nu se emite de aici.

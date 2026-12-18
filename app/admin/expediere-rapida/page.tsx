@@ -20,6 +20,7 @@ import AlegeAdresa, { adresaText, type Adresa } from "@/components/AlegeAdresa";
 import SelectorPiese, { totalRanduri, type RandPiesa } from "@/components/admin/SelectorPiese";
 import CodPostal from "@/components/admin/CodPostal";
 import ComenziRapideRecente from "@/components/admin/ComenziRapideRecente";
+import EmiteFactura from "@/components/admin/EmiteFactura";
 import { arataEticheta, cereAwb, cereServer } from "@/components/admin/awbBrowser";
 
 const GREUTATI = [1, 5, 15, 30];
@@ -53,7 +54,9 @@ export default function ExpediereRapida() {
   const [observatii, setObservatii] = useState("");
   const [versiune, setVersiune] = useState(0); // recitește „Ultimele comenzi rapide”
   const [lucru, setLucru] = useState(false);
-  const [msg, setMsg] = useState<{ text: string; bun: boolean } | null>(null);
+  // `comanda` = comanda abia salvată: mesajul are lângă el „Emite factura”.
+  const [msg, setMsg] = useState<{ text: string; bun: boolean; comanda?: { id: number; numar: string }; facturaId?: number } | null>(null);
+  const [poateFactura, setPoateFactura] = useState(false);
   const [esuat, setEsuat] = useState<Rezultat | null>(null);
   const [cheie, setCheie] = useState(cheieNoua);
   const refMesaj = useRef<HTMLTextAreaElement>(null);
@@ -67,6 +70,8 @@ export default function ExpediereRapida() {
   }, [totalPiese, rambursManual]);
 
   useEffect(() => { refMesaj.current?.focus(); }, []);
+  // Facturează doar administratorul și contabilul (baza refuză oricum pe altcineva).
+  useEffect(() => { sbBrowser()?.rpc("is_facturare").then(({ data }) => setPoateFactura(data === true)); }, []);
 
   // ---- mesajul lipit -> câmpuri ----
   function completeaza(text: string) {
@@ -144,7 +149,7 @@ export default function ExpediereRapida() {
       }
       setVersiune((v) => v + 1);
       if (faraAwb && !j.awb) {
-        setMsg({ text: `✓ Comanda ${j.numar} e salvată, fără AWB. O găsești în Comenzi și în Livrări, la „De predat”.`, bun: true });
+        setMsg({ text: `✓ Comanda ${j.numar} e salvată, fără AWB. O găsești în Comenzi și în Livrări, la „De predat”.`, bun: true, comanda: { id: j.id, numar: j.numar } });
         goleste();
         return;
       }
@@ -156,7 +161,7 @@ export default function ExpediereRapida() {
         return;
       }
       const e = await arataEticheta(w, j.id, j.awb);
-      setMsg({ text: `✓ AWB ${j.awb} generat pentru ${j.numar}.${e ? ` ${e}` : ""}`, bun: !e });
+      setMsg({ text: `✓ AWB ${j.awb} generat pentru ${j.numar}.${e ? ` ${e}` : ""}`, bun: !e, comanda: { id: j.id, numar: j.numar } });
       goleste();
     } finally {
       trimis.current = false; setLucru(false);
@@ -171,7 +176,7 @@ export default function ExpediereRapida() {
       const j = await cereAwb({ actiune: "genereaza", comanda_id: esuat.id, colet: colet(), destinatar: destinatar() });
       if (!j.ok) { w?.close(); setMsg({ text: `AWB-ul tot nu s-a generat pentru ${esuat.numar}: ${j.eroare}`, bun: false }); return; }
       const e = await arataEticheta(w, esuat.id, j.awb);
-      setMsg({ text: `✓ AWB ${j.awb} generat pentru ${esuat.numar}.${e ? ` ${e}` : ""}`, bun: !e });
+      setMsg({ text: `✓ AWB ${j.awb} generat pentru ${esuat.numar}.${e ? ` ${e}` : ""}`, bun: !e, comanda: { id: esuat.id, numar: esuat.numar } });
       setVersiune((v) => v + 1);
       goleste();
     } finally {
@@ -198,6 +203,17 @@ export default function ExpediereRapida() {
       {msg && (
         <div className={`rounded-lg border-2 px-3 py-2.5 text-sm ${msg.bun ? "border-green-600/40 bg-green-50 text-green-800" : "border-red-600/40 bg-red-50 text-red-800"}`}>
           {msg.text}
+          {msg.facturaId && <> <Link href={`/admin/facturi/${msg.facturaId}`} className="underline font-semibold">Deschide factura</Link></>}
+          {msg.comanda && poateFactura && (
+            <div className="mt-2"><EmiteFactura key={msg.comanda.id} comandaId={msg.comanda.id} numar={msg.comanda.numar} text={`Emite factura pentru ${msg.comanda.numar}`}
+              className="btn-acc !py-1.5 !px-4 text-sm"
+              laRezultat={(m) => {
+                // Nereușită: butonul rămâne, ca să se poată încerca din nou.
+                const c = msg.comanda;
+                setMsg((v) => v?.comanda?.id === c?.id ? { ...m, comanda: m.bun ? undefined : c } : v);
+                setVersiune((n) => n + 1);
+              }} /></div>
+          )}
           {esuat && (
             <div className="mt-2 flex gap-2 flex-wrap">
               <button type="button" onClick={reincearcaAwb} disabled={lucru} className="btn-acc !py-1.5 !px-4 text-sm disabled:opacity-40">
@@ -308,7 +324,8 @@ export default function ExpediereRapida() {
         </div>
       </div>
 
-      <ComenziRapideRecente versiune={versiune} />
+      <ComenziRapideRecente versiune={versiune} poateFactura={poateFactura}
+        laFactura={(id) => setMsg((m) => m?.comanda?.id === id ? { ...m, comanda: undefined } : m)} />
     </div>
   );
 }
