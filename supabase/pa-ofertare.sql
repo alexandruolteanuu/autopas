@@ -7,8 +7,9 @@
 -- CE FACE (doar obiecte noi; nu atinge comenzile, piesele, e-mailurile sau vreo funcție existentă)
 --   pa_dispozitive   — calculatoarele cu extensia; doar amprenta tokenului, niciodată tokenul
 --   pa_setari        — un singur rând: OPRIT, mod „observare”, 45 s / 20 pe oră / 200 pe zi
---   pa_cereri        — cererea (id = numărul ei de pe pieseauto.ro)
---   pa_cereri_piese  — piesele cerute în ea
+--   pa_cereri        — cererea (id = numărul ei de pe pieseauto.ro). Verificat pe paginile salvate: piesele
+--                      cerute separat pentru aceeași mașină sunt cereri DIFERITE, legate prin `grup_id`
+--   pa_cereri_piese  — piesele desfăcute din textul unei cereri („far dreapta, capotă, trager” = 3 rânduri)
 --   pa_potriviri     — piesa noastră propusă pentru o piesă cerută: scor, motive, decizie
 --   pa_oferte        — CEL MULT UNA pe cerere, orice s-ar întâmpla (unic pe cerere_id); se reîncearcă
 --                      același rând, nu se face altul
@@ -52,6 +53,11 @@ insert into public.pa_setari (unic) values (true) on conflict (unic) do nothing;
 create table if not exists public.pa_cereri (
   id               bigint      primary key check (id > 0),   -- numărul cererii pe pieseauto.ro
   url              text        not null,
+  grup_id          text,                                     -- același la toate cererile unui grup
+  titlu            text,                                     -- în listă e tăiat la 100 de caractere; întreg, pe pagina cererii
+  descriere        text,                                     -- observația cumpărătorului („Cod motor SH”)
+  masina_text      text,                                     -- mașina, exact cum e scrisă la ei
+  categorie_pieseauto text,                                  -- una pe cerere („Aripă față”)
   marca            text,
   model            text,
   an               int,
@@ -71,15 +77,13 @@ create table if not exists public.pa_cereri (
   date_sterse_la   timestamptz                               -- când s-au șters VIN-ul și localitatea
 );
 create index if not exists pa_cereri_stare_idx on public.pa_cereri (stare_noastra, prima_vazuta_la desc);
+create index if not exists pa_cereri_grup_idx on public.pa_cereri (grup_id);
 create index if not exists pa_cereri_vazuta_idx on public.pa_cereri (prima_vazuta_la desc);
 
 create table if not exists public.pa_cereri_piese (
   id                  bigint generated always as identity primary key,
   cerere_id           bigint not null references public.pa_cereri (id) on delete cascade,
   text                text   not null check (btrim(text) <> ''),
-  link                text,
-  categorie_pieseauto text,
-  nr_oferte           int    not null default 0 check (nr_oferte >= 0),
   constraint pa_cereri_piese_unic unique (cerere_id, text)
 );
 

@@ -4,7 +4,8 @@ Cerința completă: `docs/PROMPT_PIESEAUTO_OFERTARE.md`. Ramura: `pieseauto-ofer
 **Starea (18 decembrie 2026): planul e APROBAT. Migrarea 68 e scrisă și testată local, NErulată. Urmează paginile salvate.**
 
 Decizii (proprietarul, 18 decembrie 2026): VIN-ul și localitatea se șterg după 90 de zile; ignorarea automată a mărcilor
-lipsă rămâne OPRITĂ implicit; alertele merg pe o adresă Gmail — adresa NU a fost dată încă (`pa_setari.email_alerte` gol).
+lipsă rămâne OPRITĂ implicit; adresa pentru alerte a fost dată și se pune în
+`pa_setari.email_alerte`, nu în cod (repo-ul nu ține adrese personale).
 
 De făcut înainte ca extensia să citească cereri reale: politica de confidențialitate (regula din CLAUDE.md) — seria de șasiu
 și localitatea din cererile pieseauto.ro, păstrate 90 de zile.
@@ -67,7 +68,7 @@ Dosarul e în `.gitignore`: paginile rămân doar local.
 |---|---|---|
 | 1 | `lista-nl3.html` | „Nu am ofertat încă”, cu cel puțin o cerere cu mai multe piese |
 | 2 | `lista-nl3-pagina2.html` | aceeași listă, pagina 2 |
-| 3 | `lista-nl4.html` | „Am ofertat deja” |
+| 3 | `lista-nl4.html` | „Am ofertat deja”, cu cel puțin o ofertă (cea primită e goală) |
 | 4 | `cerere-cu-vin.html` | o cerere cu serie de șasiu |
 | 5 | `cerere-fara-vin.html` | o cerere fără serie de șasiu |
 | 6 | `cerere-formular.html` | după „Propune ofertă”, cu formularul deschis |
@@ -79,3 +80,24 @@ Dosarul e în `.gitignore`: paginile rămân doar local.
 | 12 | `cerere-doar-noi.html` | o cerere „doar piese noi” (dacă există) |
 | 13 | `lista-goala.html` | o listă cu „Nu sunt rezultate” (dacă există) |
 | 14 | `delogat.html` | pagina de cereri deschisă într-o fereastră incognito |
+
+## Ce am aflat din paginile salvate (18 decembrie 2026)
+
+Primite: lista `nl=3` paginile 1 și 2, `nl=4`, o cerere cu serie de șasiu, una fără. Fără pagini de verificare sau parolă.
+
+- **Fiecare piesă e o cerere cu numărul ei.** Un grup (aceeași mașină) are mai multe cereri cu același `data-group-id`:
+  5 grupuri din 86 pe cele două pagini. O cerere poate conține însă mai multe piese scrise într-un singur text (cea cu
+  serie de șasiu are 12). Migrarea 68 corectată: `grup_id`, `titlu`, `descriere`, `masina_text`, categoria pe cerere.
+- Lista: `.cr-listing-group` → `__car`, `.cr-item[data-cerere-id]`, `.cr-item-title`, `.cr-item-nroffers` (lipsește = 0
+  oferte), `__date`. `data-group_id` de pe grup e stricat la ei („6”); cel bun e `data-group-id` de pe `.cr-item`.
+- Titlul din listă e tăiat la 100 de caractere → textul întreg se ia din pagina cererii (`h1 .cr-title`).
+- Cererea: `.cr-car` (mașina, „an 2015, motor 2000motorină, varianta Dubă”), `.cr-others` („Serie şasiu: …”),
+  `.cr-description`, `.cr-misc li` (tipul dorit, apoi localitatea), `.cr-status` (activă), linkul de categorie din
+  `.bottom-item`. Tipuri văzute: „Caut piese noi sau second”, „Caut doar piese din dezmembrari auto”.
+- O cerere are O categorie, chiar când textul cere 12 piese → categoria piesei se decide din text.
+- Câmpurile mașinii sunt text liber („2.0D tip : CAY , EURO 5 !!!”); seria de șasiu poate avea greșeli (litera O în loc de 0).
+- Volumul: 100 de cereri în 2 h 20 (12:44–15:04), circa 43 pe oră; 50 pe pagină, 125 de pagini. Deci la 2 minute ajunge
+  prima pagină. **Prima pornire citește doar primele 2 pagini**, altfel ar parcurge toate cele 125.
+- O cerere pusă la „Ofertez mai târziu” rămâne și în `nl=3` (`.action-offer-later.is-selected`).
+- „Nu sunt rezultate pentru căutarea efectuată.” = listă goală în regulă (văzută pe `nl=4`).
+- **Neclar:** `nl=4` era goală, deci nu știm cum arată o cerere la care am ofertat deja.
