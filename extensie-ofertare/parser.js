@@ -1,8 +1,8 @@
 // ============================================================
 // CITIREA PAGINILOR pieseauto.ro — singurul loc care știe cum arată HTML-ul lor.
 //
-// Se injectează în tabul de lucru și doar CITEȘTE documentul: nu apasă, nu completează, nu citește
-// cookie-uri. Selectorii vin din paginile salvate la 18 decembrie 2026 (docs/pieseauto-ofertare.md);
+// Se injectează în tabul de lucru și CITEȘTE documentul: nu completează, nu trimite, nu citește cookie-uri.
+// Apasă într-un singur loc, `formular()`: deschide formularul „Propune ofertă” ca să-i vadă câmpurile; nu apasă „Adaugă oferta”. Selectorii vin din paginile salvate la 18 decembrie 2026 (docs/pieseauto-ofertare.md);
 // testul: scripts/verifica-extensie.mjs.
 // ============================================================
 (() => {
@@ -81,8 +81,38 @@
     };
   }
 
+  const astept = (ms) => new Promise((r) => setTimeout(r, ms));
+  async function apare(ce, ms = 12_000) { for (const sf = Date.now() + ms; Date.now() < sf; await astept(300)) { const x = ce(); if (x) return x; } return null; }
+  const seVede = (el) => !!el && el.getClientRects().length > 0;
+  /** HTML-ul unei bucăți, fără valorile ascunse lungi (chei de sesiune), telefoane și adrese de e-mail. */
+  function curata(el) {
+    const c = el.cloneNode(true);
+    for (const i of c.querySelectorAll('input[type="hidden"]')) if ((i.getAttribute("value") ?? "").length > 20) i.setAttribute("value", "…");
+    return c.outerHTML.replace(/[\w.+-]+@[\w-]+\.[\w.]+/g, "…@…").replace(/(?:\+?40|\b0)7\d{2}[\s.-]?\d{3}[\s.-]?\d{3}\b/g, "07…").slice(0, 200_000);
+  }
+  /** Deschide formularul de ofertă și fereastra „Oferează cu un anunț”, le citește și atât. Nimic nu se trimite. */
+  async function formular(doc) {
+    const buton = doc.querySelector('.cr-status-actions .btn[data-form_type="make_offer"]');
+    if (!buton) return { formular: null, alegere: null };
+    const loc = doc.getElementById(buton.dataset.form_container_id);
+    buton.click();
+    if (!loc || !(await apare(() => loc.querySelector("input:not([type=hidden]), textarea, select")))) return { formular: null, alegere: null };
+    await astept(1000);
+    const rez = { formular: curata(loc), alegere: null };
+    const anunt = [...loc.querySelectorAll("a, button, span, div")].filter((e) => seVede(e) && /^ofer(t)?eaz[aă] cu (un )?anun[tțţ]/i.test(text(e))).at(-1);
+    const deTrimis = anunt?.closest('button[type="submit"], button:not([type]), input[type="submit"]');
+    if (!anunt || deTrimis) return rez;
+    const inainte = new Set([...doc.querySelectorAll("body *")].filter(seVede));
+    anunt.click();
+    await astept(5000);
+    const noi = [...doc.querySelectorAll("body *")].filter((e) => seVede(e) && !inainte.has(e));
+    const varf = noi.filter((e) => !noi.includes(e.parentElement)).sort((a, b) => b.outerHTML.length - a.outerHTML.length)[0];
+    if (varf) rez.alegere = curata(varf);
+    return rez;
+  }
+
   globalThis.AutopasParser = {
-    stare, lista, cerere,
+    stare, lista, cerere, formular,
     /** Tot ce trebuie fundalului, dintr-o singură trecere. */
     citeste(doc, adresa, cod) {
       const s = stare(doc, cod);

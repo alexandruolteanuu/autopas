@@ -1,5 +1,5 @@
 // ============================================================
-// FUNDALUL EXTENSIEI — un tur la 2 minute, într-un singur tab de lucru. Versiunea asta doar CITEȘTE.
+// FUNDALUL EXTENSIEI — un tur la 2 minute, într-un singur tab de lucru. Versiunea asta nu trimite oferte.
 //
 //   puls la site (primește setările) → lista „Nu am ofertat încă” → trimite cererile → deschide pe rând,
 //   cu pauză, cererile noi cerute de site → le trimite.
@@ -91,6 +91,16 @@ async function citestePagina(url) {
   }
 }
 
+/** Formularul „Propune ofertă” din cererea deschisă: se deschide, se citește, nu se trimite. Apoi tabul pleacă de pe pagină. */
+async function citesteFormularul() {
+  const id = await tabLucru();
+  try {
+    const [r] = await chrome.scripting.executeScript({ target: { tabId: id }, func: () => globalThis.AutopasParser.formular(document) });
+    return r?.result ?? {};
+  } catch { return {}; }
+  finally { await chrome.tabs.update(id, { url: "about:blank" }).catch(() => {}); }
+}
+
 /** `true` = se poate continua. Oprește extensia la ce cere un om, sau la a treia pagină de neînțeles la rând. */
 async function verificaStarea(p, asteptate) {
   if (asteptate.includes(p.stare)) { await pune({ ciudate: 0 }); return true; }
@@ -141,6 +151,14 @@ async function tur() {
       if (p.stare === "cerere" && p.cerere?.id !== c.id) p.stare = "necunoscut";
       if (!(await verificaStarea(p, ["cerere"]))) return;
       await laSite("detalii", { id: c.id, cerere: p.cerere });
+    }
+    if (s.de_invatat) {
+      await astept(PAUZA_PAGINI);
+      if (!(await local("pornit")).pornit) return;
+      const p = await citestePagina(s.de_invatat.url);
+      if (p.stare !== "negasita" && !(await verificaStarea(p, ["cerere"]))) return;
+      const f = p.stare === "cerere" ? await citesteFormularul() : {};
+      await laSite("formular", { id: s.de_invatat.id, ...f });
     }
     await pune({ ultima: Date.now() });
     await arata("verde", "Merge.");

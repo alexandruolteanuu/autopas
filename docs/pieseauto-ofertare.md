@@ -1,8 +1,8 @@
 # Ofertare la cererile de pe pieseauto.ro — planul și Etapa 0
 
 Cerința completă: `docs/PROMPT_PIESEAUTO_OFERTARE.md`. Ramura: `pieseauto-ofertare` (nu `main`).
-**Starea (18 decembrie 2026): planul e APROBAT, migrarea 68 e RULATĂ, Etapa 1 e GATA pe ramură, NEpublicată
-(așteaptă OK-ul proprietarului pe textul din politica de confidențialitate).**
+**Starea (18 decembrie 2026): migrarea 68 RULATĂ, Etapa 1 PUBLICATĂ și pornită de proprietar. Etapa 2 (potrivirea) și citirea
+automată a formularului de ofertă: gata pe ramură, așteaptă publicarea.**
 
 Decizii (proprietarul, 18 decembrie 2026): VIN-ul și localitatea se șterg după 90 de zile; ignorarea automată a mărcilor
 lipsă rămâne OPRITĂ implicit; adresa pentru alerte a fost dată și se pune în
@@ -113,5 +113,24 @@ Primite: lista `nl=3` paginile 1 și 2, `nl=4`, o cerere cu serie de șasiu, una
 - `/api/pa-extensie` (token `pa_…`, în bază doar SHA-256): `puls`, `lista`, `detalii`, `eroare`; frână de 60 de cereri pe minut
   pe instanță. `/api/pa-dispozitive` (admin): token nou, revocare. Verificarea datelor: `lib/pa-date.mjs`.
 - Vânzări → „Cereri pieseauto”: lista, filtrele, comutatorul, dispozitivele, pașii de instalare.
-- `pa_cereri_piese` rămâne goală: desfacerea textului în piese ține de potrivire (Etapa 2).
 - Nu se preia nimic despre cumpărător, nici codul lui din linkuri.
+
+## Etapa 2 — potrivirea cu stocul
+
+- Cerința proprietarului (18 decembrie 2026): totul automat, fără pagini salvate de mână.
+- Regulile: `lib/pa-potrivire.mjs` (pure; test `scripts/verifica-pa-potrivire.mjs`). Partea cu baza: `lib/pa-motor.ts`, chemată
+  din `/api/pa-extensie` după fiecare citire și din panou („Caută din nou în stoc”, `/api/pa-potriviri`). Fără migrare: o cerere
+  e „potrivită” când are rânduri în `pa_cereri_piese`. Starea `de_revizuit` se afișează „Avem piese”. Doar ultimele 48 de ore.
+- Cad de tot: altă piesă, altă parte, alți ani (peste un an), alt motor sau combustibil, altă caroserie la haion / stopuri /
+  spate, piesa fără preț. Orice lucru NESPUS scade scorul și înseamnă „revizuire”. „auto” = nicio îndoială.
+- Motor, cutie, turbină, injector, calculator, senzor etc. nu ajung la „auto” fără un cod identic. Două piese la fel = alege omul.
+- Măsurat: 100 de cereri reale → la 12 avem ceva, una sigură; restul sunt piese pe care nu le avem (verificate una câte una).
+  Pe titlurile proprii: 3.963 de probe cu partea inversată, nicio potrivire greșită.
+- Sinonimele stau în cod (`PIESE`), nu încă într-un tabel editabil din admin.
+
+## Formularul de ofertă, citit de extensie (versiunea 1.1.0)
+
+- pieseauto.ro încarcă formularul abia la click pe „Propune ofertă” (`cereri.php?action=process_messages`, `show_form_no_validation`),
+  de aceea nu era în paginile salvate. Extensia îl deschide pe O cerere, îl citește împreună cu fereastra „Oferează cu un anunț” și
+  pleacă de pe pagină. Nu completează, nu apasă „Adaugă oferta” și nu apasă niciun buton care ar putea trimite formularul.
+- Ajunge în `pa_jurnal` (`formular_oferta`), o singură dată, cel mult 3 încercări; fără chei, telefoane, e-mailuri. Se descarcă din panou.
