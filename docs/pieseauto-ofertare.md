@@ -1,8 +1,8 @@
 # Ofertare la cererile de pe pieseauto.ro — planul și Etapa 0
 
 Cerința completă: `docs/PROMPT_PIESEAUTO_OFERTARE.md`. Ramura: `pieseauto-ofertare` (nu `main`).
-**Starea (18 decembrie 2026): migrarea 68 RULATĂ, Etapa 1 PUBLICATĂ și pornită de proprietar. Etapa 2 (potrivirea) și citirea
-automată a formularului de ofertă: gata pe ramură, așteaptă publicarea.**
+**Starea (18 decembrie 2026): migrarea 68 RULATĂ, Etapele 1 și 2 PUBLICATE. Formularul lor a fost
+citit de extensie. Etapa 3 („Ofertează” cu un click, extensia 1.2.0): gata pe ramură; nicio ofertă reală trimisă încă.**
 
 Decizii (proprietarul, 18 decembrie 2026): VIN-ul și localitatea se șterg după 90 de zile; ignorarea automată a mărcilor
 lipsă rămâne OPRITĂ implicit; adresa pentru alerte a fost dată și se pune în
@@ -134,3 +134,15 @@ Primite: lista `nl=3` paginile 1 și 2, `nl=4`, o cerere cu serie de șasiu, una
   de aceea nu era în paginile salvate. Extensia îl deschide pe O cerere, îl citește împreună cu fereastra „Oferează cu un anunț” și
   pleacă de pe pagină. Nu completează, nu apasă „Adaugă oferta” și nu apasă niciun buton care ar putea trimite formularul.
 - Ajunge în `pa_jurnal` (`formular_oferta`), o singură dată, cel mult 3 încercări; fără chei, telefoane, e-mailuri. Se descarcă din panou.
+
+## Etapa 3 — „Ofertează” cu un click (extensia 1.2.0)
+
+- Panou → „Ofertează X lei” → confirmare → coadă (`/api/pa-oferte`, `lib/pa-oferte.ts`) → extensia o ia la puls, cel mult una pe tur.
+- Serverul ține limitele (45 s, 20 pe oră, 200 pe zi, una odată) și recitește piesa de trei ori: la click, la preluare, la apăsare.
+- Formularul lor: `form.cr-msg-form.make_offer`; moneda 41 = lei; U.M. 1 = buc, 2 = set; `new_sh` 2 = second hand; `availability` 1 = în stoc;
+  „Observații private” (le vedem doar noi) = codul AP-…. Anunțul: după `sursa_id`; piesele făcute pe site, după titlul exact, dacă
+  e unul singur; altfel oferta pleacă fără poze, cu mențiune.
+- `MSG_CREDITS_COST` din formular trebuie să fie 0. Alt cost sau lipsa lui = nu se trimite (bani).
+- Confirmarea = oferta se vede la cerere sau cererea apare la „Am ofertat deja”. Altfel „de verificat”, hotărăște omul.
+  Cum arată pagina după trimitere NU știm încă: fragmentul ei se păstrează în `pa_jurnal` (`oferta_*`), de citit după prima ofertă.
+- O cerere cu mai multe piese: deocamdată o singură piesă pe ofertă („Adaugă încă o piesă” nefolosit).

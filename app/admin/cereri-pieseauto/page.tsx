@@ -1,14 +1,16 @@
 "use client";
 // CERERI PIESEAUTO — cererile cumpărătorilor de pe pieseauto.ro, citite de extensia de Chrome (migrarea 68).
 // Cererile se potrivesc singure cu stocul (lib/pa-potrivire.mjs); aici se vede ce am putea oferta și de ce.
-// Nu se trimite nicio ofertă: vine în etapa următoare (docs/pieseauto-ofertare.md). Dispozitivele și comutatorul le vede doar adminul (RLS).
+// „Ofertează” pune oferta în coadă (lib/pa-oferte.ts), iar extensia o trimite. Nimic nu pleacă fără un om (docs/pieseauto-ofertare.md). Dispozitivele și comutatorul le vede doar adminul (RLS).
 import { useCallback, useEffect, useRef, useState } from "react";
 import { sbBrowser, scrieVerificat } from "@/lib/supabase";
 import { lei } from "@/lib/format";
 
 type Cerere = { id: number; url: string; grup_id: string | null; titlu: string | null; descriere: string | null; masina_text: string | null;
   categorie_pieseauto: string | null; vin: string | null; oras: string | null; judet: string | null; tip_dorit: string | null;
-  nr_oferte: number; stare_noastra: string; prima_vazuta_la: string; detalii_la: string | null; pa_cereri_piese: Ceruta[] };
+  nr_oferte: number; stare_noastra: string; prima_vazuta_la: string; detalii_la: string | null; pa_cereri_piese: Ceruta[];
+  pa_oferte: Oferta | null };
+type Oferta = { id: number; stare: string; eroare: string | null; pa_oferte_linii: { product_id: number | null; titlu: string; pret: number }[] };
 type Potrivire = { scor: number; decizie: string; motive: { ok: boolean; t: string }[];
   products: { id: number; slug: string; nume: string; pret_lei: number; stoc: number; publicat: boolean; cod_intern: string | null } | null };
 type Ceruta = { id: number; text: string; pa_potriviri: Potrivire[] };
@@ -19,7 +21,11 @@ const STARI: Record<string, [string, string]> = {
   noua: ["Nouă", "bg-blue-100 text-blue-800"], de_revizuit: ["Avem piese", "bg-yellow-100 text-yellow-800"],
   ofertata: ["Ofertată", "bg-green-100 text-green-800"], ignorata: ["Ignorată", "bg-gray-100 text-gray-700"], eroare: ["Nu mai există", "bg-red-100 text-red-700"],
 };
-const MODURI: Record<string, string> = { observare: "observare — citește și potrivește, nu trimite oferte", un_click: "ofertare cu un click", automat: "automat" };
+const MODURI: Record<string, string> = { observare: "nimic nu pleacă singur; o ofertă pleacă doar când apeși „Ofertează”", un_click: "ofertare cu un click", automat: "automat" };
+const OFERTE: Record<string, [string, string]> = {
+  in_coada: ["Urmează să plece, în câteva minute", "text-blue-800"], preluata: ["Extensia completează oferta…", "text-blue-800"], trimisa: ["Se trimite…", "text-blue-800"],
+  confirmata: ["✓ Ofertă trimisă", "text-green-800"], de_verificat: ["Nu știm sigur dacă a plecat", "text-red-700"], esuata: ["Oferta n-a plecat", "text-red-700"], anulata: ["Ofertă anulată", "text-mut"],
+};
 const PE_PAGINA = 50;
 const ora = (d: string) => new Date(d).toLocaleString("ro-RO", { timeZone: "Europe/Bucharest", day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" });
 const acumCat = (d: string) => { const m = Math.floor((Date.now() - Date.parse(d)) / 60_000); return m < 1 ? "acum" : m < 60 ? `acum ${m} min` : m < 1440 ? `acum ${Math.floor(m / 60)} h` : ora(d); };
@@ -35,7 +41,7 @@ async function cere(body: object, ruta = "/api/pa-dispozitive"): Promise<any> {
 }
 
 /** Piesele noastre pentru o piesă cerută, cu tot ce trebuie verificat înainte de a oferta. */
-function Potriviri({ c, cuText }: { c: Ceruta; cuText: boolean }) {
+function Potriviri({ c, cuText, oferteaza }: { c: Ceruta; cuText: boolean; oferteaza: ((p: Potrivire) => void) | null }) {
   const lista = [...c.pa_potriviri].filter((p) => p.products).sort((a, b) => Number(b.scor) - Number(a.scor));
   if (!lista.length) return null;
   return (
@@ -49,6 +55,7 @@ function Potriviri({ c, cuText }: { c: Ceruta; cuText: boolean }) {
             <span className="block text-xs"><b>{lei(Number(pr.pret_lei))}</b> · {pr.cod_intern ?? `#${pr.id}`} · {vanduta ? <b className="text-red-700">nu mai e în stoc</b>
               : p.decizie === "auto" ? <b className="text-green-800">potrivire sigură</b> : <>potrivire {Math.round(Number(p.scor))}%</>}</span>
             {p.motive.some((m) => !m.ok) && <span className="block text-xs text-mut">De verificat: {p.motive.filter((m) => !m.ok).map((m) => m.t).join("; ")}</span>}
+            {oferteaza && !vanduta && <button onClick={() => oferteaza(p)} className="mt-1.5 rounded-lg border-2 border-acc px-3 py-1 text-xs font-bold hover:bg-white">Ofertează {lei(Math.round(Number(pr.pret_lei)))}</button>}
           </div>);
       })}
     </div>);
@@ -75,7 +82,7 @@ export default function CereriPieseauto() {
   const incarca = useCallback(async () => {
     const sb = sbBrowser(); if (!sb) return;
     const nr = ++cererea.current;
-    let c = sb.from("pa_cereri").select("id,url,grup_id,titlu,descriere,masina_text,categorie_pieseauto,vin,oras,judet,tip_dorit,nr_oferte,stare_noastra,prima_vazuta_la,detalii_la,pa_cereri_piese(id,text,pa_potriviri(scor,decizie,motive,products(id,slug,nume,pret_lei,stoc,publicat,cod_intern)))", { count: "exact" });
+    let c = sb.from("pa_cereri").select("id,url,grup_id,titlu,descriere,masina_text,categorie_pieseauto,vin,oras,judet,tip_dorit,nr_oferte,stare_noastra,prima_vazuta_la,detalii_la,pa_cereri_piese(id,text,pa_potriviri(scor,decizie,motive,products(id,slug,nume,pret_lei,stoc,publicat,cod_intern))),pa_oferte(id,stare,eroare,pa_oferte_linii(product_id,titlu,pret))", { count: "exact" });
     if (stare) c = c.eq("stare_noastra", stare);
     if (doarVin) c = c.not("vin", "is", null);
     // Doar litere, cifre, spații și cratime: restul au înțeles special în filtrul PostgREST.
@@ -121,6 +128,15 @@ export default function CereriPieseauto() {
     setLucru(false);
     setMsg(j.ok ? { t: `Gata: ${facute} cereri verificate, la ${cuPiese} avem piese.`, bun: true } : { t: j.eroare, bun: false });
     incarca();
+  }
+  async function peOferte(body: object, gata: string) {
+    setLucru(true); const j = await cere(body, "/api/pa-oferte"); setLucru(false);
+    setMsg(j.ok ? { t: gata, bun: true } : { t: j.eroare, bun: false }); incarca();
+  }
+  function oferteaza(c: Cerere, p: Potrivire) {
+    const pr = p.products!, rau = p.motive.filter((m) => !m.ok).map((m) => m.t);
+    if (!confirm(`Trimiți oferta REALĂ către cumpărător?\n\nCere: ${c.titlu}\nMașina: ${c.masina_text}\n\nOferi: ${pr.nume}\nPreț: ${lei(Math.round(Number(pr.pret_lei)))}${rau.length ? `\n\nDe verificat: ${rau.join("; ")}` : ""}\n\nPleacă singură, în câteva minute. La o cerere se poate trimite o singură ofertă.`)) return;
+    peOferte({ actiune: "oferteaza", cerere_id: c.id, product_id: pr.id }, set?.pornit ? "Oferta e în coadă. Extensia o trimite la una din următoarele verificări." : "Oferta e în coadă, dar citirea e oprită. Pleacă după ce apeși „Pornește citirea”.");
   }
   /** Formularul de ofertă citit de extensie, ca fișier: din el se scrie trimiterea. */
   async function descarca() {
@@ -221,7 +237,17 @@ export default function CereriPieseauto() {
                   <td data-eticheta="Ce caută" className="px-4 py-3">{c.titlu}
                     {c.descriere && <span className="block text-xs text-mut">{c.descriere}</span>}
                     <span className="block text-xs text-mut">{[c.categorie_pieseauto, c.tip_dorit, !c.detalii_la && "se citesc detaliile…"].filter(Boolean).join(" · ")}</span>
-                    {c.pa_cereri_piese.map((x) => <Potriviri key={x.id} c={x} cuText={c.pa_cereri_piese.length > 1} />)}</td>
+                    {c.pa_cereri_piese.map((x) => <Potriviri key={x.id} c={x} cuText={c.pa_cereri_piese.length > 1}
+                      oferteaza={!lucru && (!c.pa_oferte || ["esuata", "anulata"].includes(c.pa_oferte.stare)) ? (p) => oferteaza(c, p) : null} />)}
+                    {c.pa_oferte && (
+                      <div className="mt-2 text-sm"><b className={OFERTE[c.pa_oferte.stare]?.[1]}>{OFERTE[c.pa_oferte.stare]?.[0] ?? c.pa_oferte.stare}</b>
+                        {c.pa_oferte.pa_oferte_linii.map((l) => <span key={l.titlu} className="block text-xs">{l.titlu} — {lei(Number(l.pret))}</span>)}
+                        {c.pa_oferte.eroare && <span className="block text-xs text-mut">{c.pa_oferte.eroare}</span>}
+                        {c.pa_oferte.stare === "in_coada" && <button disabled={lucru} onClick={() => peOferte({ actiune: "anuleaza", id: c.pa_oferte!.id }, "Oferta a fost scoasă din coadă.")} className="text-xs font-semibold text-red-700 hover:underline">Renunță</button>}
+                        {c.pa_oferte.stare === "de_verificat" && <span className="block text-xs mt-1">Deschide cererea pe pieseauto.ro și uită-te. Oferta apare acolo?{" "}
+                          <button disabled={lucru} onClick={() => peOferte({ actiune: "hotaraste", id: c.pa_oferte!.id, plecata: true }, "Notat: oferta a plecat.")} className="font-bold text-green-800 hover:underline">Da, a plecat</button>{" · "}
+                          <button disabled={lucru} onClick={() => peOferte({ actiune: "hotaraste", id: c.pa_oferte!.id, plecata: false }, "Notat: n-a plecat. Poți oferta din nou.")} className="font-bold text-red-700 hover:underline">Nu apare</button></span>}
+                      </div>)}</td>
                   <td data-eticheta="Oferte" className="px-4 py-3">{c.nr_oferte}</td>
                   <td data-eticheta="Stare" className="px-4 py-3"><span className={`rounded px-1.5 text-xs font-bold whitespace-nowrap ${cul}`}>{t}</span></td>
                   <td className="px-4 py-3"><a href={c.url} target="_blank" rel="noopener noreferrer" className="text-acc font-semibold whitespace-nowrap">Vezi cererea ↗</a></td>

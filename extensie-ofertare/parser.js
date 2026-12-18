@@ -1,8 +1,11 @@
 // ============================================================
 // CITIREA PAGINILOR pieseauto.ro — singurul loc care știe cum arată HTML-ul lor.
 //
-// Se injectează în tabul de lucru și CITEȘTE documentul: nu completează, nu trimite, nu citește cookie-uri.
-// Apasă într-un singur loc, `formular()`: deschide formularul „Propune ofertă” ca să-i vadă câmpurile; nu apasă „Adaugă oferta”. Selectorii vin din paginile salvate la 18 decembrie 2026 (docs/pieseauto-ofertare.md);
+// Se injectează în tabul de lucru. Nu citește cookie-uri și nu ocolește nicio verificare.
+//   citeste()    doar citește
+//   formular()   deschide „Propune ofertă” ca să-i vadă câmpurile; nu completează, nu trimite
+//   completeaza()  completează oferta aleasă de om în panou și recitește câmpurile; NU trimite
+//   apasa()      apasă „Adaugă oferta”. Se cheamă numai după ce site-ul a dat voie (fundal.js) Selectorii vin din paginile salvate la 18 decembrie 2026 (docs/pieseauto-ofertare.md);
 // testul: scripts/verifica-extensie.mjs.
 // ============================================================
 (() => {
@@ -111,8 +114,92 @@
     return rez;
   }
 
+  // ---------- Oferta ----------
+  const simplu = (s) => String(s ?? "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
+  const FORM = "form.cr-msg-form.make_offer";
+  const erori = (loc) => [...loc.querySelectorAll('.form-err, [class*="js-err"]')].map(text).filter(Boolean).join("; ");
+  function pune(el, v) { el.focus(); el.value = v; for (const e of ["input", "change", "blur"]) el.dispatchEvent(new Event(e, { bubbles: true })); }
+  const campuri = (f) => ({ desc: f.querySelector(".js-input-desc")?.value.trim(), pret: f.querySelector(".js-input-price")?.value, moneda: f.querySelector(".js-input-currency")?.value,
+    um: f.querySelector(".js-input-um")?.value, fel: f.querySelector('[name="new_sh"]:checked')?.value, disponibil: f.querySelector('[name="availability"]:checked')?.value });
+  /** `null` = formularul e exact oferta cerută; altfel ce nu se potrivește. Se verifică de două ori: după completare și la apăsare. */
+  function gresit(doc, o) {
+    const toate = doc.querySelectorAll(FORM), f = toate[0], b = f?.querySelector(".js-submit-btn");
+    if (toate.length !== 1 || !b) return "formularul nu e cel știut";
+    if (Number(b.dataset.cerere_id) !== o.cerere_id || b.dataset.form_type !== "make_offer") return "formularul e al altei cereri";
+    if (f.querySelectorAll(".js-group-item").length !== 1) return "oferta are mai multe piese decât trebuie";
+    const c = campuri(f);
+    if (!c.desc) return "titlul piesei e gol";
+    if (Number(c.pret) !== o.pret || c.moneda !== "41") return `prețul din formular e ${c.pret || "gol"}, nu ${o.pret} lei`;
+    if (c.um !== String(o.um) || c.fel !== "2" || c.disponibil !== "1") return "unitatea, „second hand” sau „în stoc” nu s-au bifat";
+    return null;
+  }
+  /** Alege anunțul nostru în fereastra „Ofertează cu un anunț”: după ID; fără ID, doar un singur anunț cu exact același titlu. */
+  async function alegeAnuntul(doc, f, o) {
+    const deschide = f.querySelector("button.imu_choose_prod");
+    if (!deschide || deschide.type === "submit") return false;
+    deschide.click();
+    const fer = await apare(() => [...doc.querySelectorAll(".pa-lightbox-wrap")].find((x) => seVede(x) && x.querySelector(".js-imu-prod-input")), 8000);
+    if (!fer) return false;
+    const inchide = () => fer.querySelector(".js-close")?.click();
+    await astept(2500);                                              // prima căutare o fac ei singuri
+    const camp = fer.querySelector(".js-imu-prod-input"), cauta = fer.querySelector(".js-imu-prod-submit");
+    if (!camp || !cauta) { inchide(); return false; }
+    for (const x of fer.querySelectorAll(".js-item")) x.setAttribute("data-autopas-vechi", "1");
+    pune(camp, o.anunt ?? o.titlu); cauta.click();
+    const ale = () => [...fer.querySelectorAll(".js-item:not([data-autopas-vechi])")].filter((x) => o.anunt ? x.dataset.project_id === o.anunt : simplu(x.dataset.title) === simplu(o.titlu));
+    await apare(() => ale().length, 10_000);
+    const gasite = ale(), buton = gasite.length === 1 ? gasite[0].querySelector(".js-use-for-offer") : null;
+    if (!buton || buton.type === "submit") { inchide(); return false; }
+    buton.click();
+    await apare(() => f.querySelector(".js-input-desc")?.value || !seVede(fer), 10_000);
+    await astept(2500);                                              // pozele anunțului
+    if (seVede(fer)) inchide();
+    return true;
+  }
+  async function completeaza(doc, o) {
+    const nu = (motiv) => ({ ok: false, motiv });
+    const c = cerere(doc, doc.location.href);
+    if (c?.id !== o.cerere_id) return nu("pagina nu e a cererii");
+    if (!c.activa) return nu("cererea nu mai e activă pe pieseauto.ro");
+    const buton = doc.querySelector('.cr-status-actions .btn[data-form_type="make_offer"]');
+    if (!buton) return nu("cererea nu mai primește oferte de la noi");
+    buton.click();
+    const f = await apare(() => doc.querySelector(FORM));
+    if (!f) return nu("formularul de ofertă nu s-a deschis");
+    await astept(1000);
+    // Banii: azi o ofertă costă 0 credite. Orice alt cost sau o pagină care nu-l mai spune = nu trimitem.
+    const cost = [...(f.closest(".cr-msg-form-wrap") ?? f).querySelectorAll("script")].map((s) => primul(s.textContent, /MSG_CREDITS_COST\s*=\s*'?(\d+)/)).filter((x) => x !== null).at(-1);
+    if (cost !== "0") return nu(cost ? `oferta ar costa ${cost} credite` : "nu se vede dacă oferta costă credite");
+    const anunt = await alegeAnuntul(doc, f, o);
+    const g = (s) => f.querySelector(s);
+    if (!g(".js-input-desc") || !g(".js-input-price") || !g(".js-input-currency") || !g(".js-input-um") || !g('[name="new_sh"][value="2"]') || !g('[name="availability"][value="1"]')) return nu("lipsesc câmpuri din formular");
+    if (simplu(g(".js-input-desc").value) !== simplu(o.titlu)) pune(g(".js-input-desc"), o.titlu);
+    pune(g(".js-input-price"), String(o.pret)); pune(g(".js-input-currency"), "41"); pune(g(".js-input-um"), String(o.um));
+    if (g(".js-input-comment")) pune(g(".js-input-comment"), o.nota);
+    g('[name="new_sh"][value="2"]').click(); g('[name="availability"][value="1"]').click();
+    await astept(1000);
+    const motiv = gresit(doc, o);
+    return motiv ? nu(motiv) : { ok: true, anunt };
+  }
+  /** Apasă o singură dată. `esuata` numai dacă formularul lor a rămas pe loc și a arătat o eroare. */
+  async function apasa(doc, o) {
+    const motiv = gresit(doc, o);
+    if (motiv) return { rezultat: "esuata", mesaj: motiv };
+    const f = doc.querySelector(FORM), b = f.querySelector(".js-submit-btn");
+    if (b.hasAttribute("data-autopas-apasat")) return { rezultat: "de_verificat", mesaj: "butonul fusese deja apăsat" };
+    b.setAttribute("data-autopas-apasat", "1");
+    b.click();
+    await apare(() => !f.isConnected || !seVede(f) || erori(f), 20_000);
+    await astept(1500);
+    const e = f.isConnected && seVede(f) ? erori(f) : "";
+    const loc = doc.querySelector(".cr-msg-form-wrap");
+    return { rezultat: e ? "esuata" : "apasat", mesaj: e ? `pieseauto.ro: ${e}` : null, pagina: loc ? curata(loc).slice(0, 60_000) : null };
+  }
+  /** După reîncărcare: oferta noastră se vede pe pagina cererii? */
+  const seVedeOferta = (doc, o) => [...doc.querySelectorAll(".cr-messages .msg-item-wrap.make_offer")].some((m) => simplu(text(m)).includes(simplu(o.titlu)) && text(m).replace(/[.\s]/g, "").includes(String(o.pret)));
+
   globalThis.AutopasParser = {
-    stare, lista, cerere, formular,
+    stare, lista, cerere, formular, completeaza, apasa, seVedeOferta,
     /** Tot ce trebuie fundalului, dintr-o singură trecere. */
     citeste(doc, adresa, cod) {
       const s = stare(doc, cod);
