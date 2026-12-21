@@ -1288,3 +1288,5 @@ nicio documentație SAGA despre un import de ÎNCASĂRI (chitanțe / extras de b
 - API-ul SAGA nu dă PDF: foaia e a noastră, făcută doar din copia de la emitere (`facturi`, `facturi_linii`), fără calcule.
 - Doar pentru „trimisă” / „confirmată”: până atunci factura se poate retrage, iar numărul trece la alta.
 - „TVA la încasare” apare după setarea din Integrări → Saga; dacă nu e aleasă, tipărirea se oprește cu motivul.
+- Aspectul urmează formularul clasic de factură din programele românești (furnizor / cumpărător, coloane numerotate, expediția și totalurile
+  jos). NU e copiat după un PDF din SAGA: în proiect nu există unul. Jos, pe fiecare: art. 319 alin. (29) din Legea 227/2015.
