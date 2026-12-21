@@ -7,6 +7,7 @@ import { useSearchParams } from "next/navigation";
 import { sbBrowser, scrieVerificat, citesteTot, citesteDupaIduri } from "@/lib/supabase";
 import { lei } from "@/lib/format";
 import type { OrderFull, SagaStatus } from "@/lib/types";
+import TiparesteFactura, { SE_TIPARESTE } from "@/components/admin/TiparesteFactura";
 import { ETICHETE_STARE } from "@/components/admin/FacturaSaga";
 
 function FacturiInner() {
@@ -175,7 +176,7 @@ function FacturiInner() {
             <table className="w-full text-sm md:min-w-[640px]">
               <thead><tr className="text-left text-mut text-xs border-b border-line">
                 <th className="px-3 py-2">Factura</th><th className="px-3 py-2">Data</th><th className="px-3 py-2">Client</th>
-                <th className="px-3 py-2">Total</th><th className="px-3 py-2">Stare</th></tr></thead>
+                <th className="px-3 py-2">Total</th><th className="px-3 py-2">Stare</th><th className="px-3 py-2"></th></tr></thead>
               <tbody className="divide-y divide-line">
                 {vizibile.map((d) => (
                   <tr key={d.id} className="hover:bg-paper">
@@ -185,6 +186,7 @@ function FacturiInner() {
                     <td className="px-3 py-2">{d.client?.firma || d.client?.nume}</td>
                     <td className="px-3 py-2 font-disp font-semibold">{lei(Number(d.total))}</td>
                     <td className="px-3 py-2 text-xs">{ETICHETE_STARE[d.saga_status]}{ascunse.has(d.id) && <span className="text-amber-800"> · ascunsă</span>}</td>
+                    <td className="px-3 py-2">{SE_TIPARESTE.includes(d.saga_status) && <TiparesteFactura facturaId={d.id} />}</td>
                   </tr>
                 ))}
               </tbody>

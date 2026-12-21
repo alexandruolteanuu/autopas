@@ -27,6 +27,7 @@ import { sbBrowser } from "@/lib/supabase";
 import { lei } from "@/lib/format";
 import { emiteSiAsteapta, asteaptaFactura, textEmitere } from "@/lib/saga-browser";
 import { construiesteXml, numeFisier, numarPentruSaga, FORMATE_NUMAR, FORMATE_DATA, VARIANTE_CIF_PF } from "@/lib/saga-xml.mjs";
+import TiparesteFactura, { SE_TIPARESTE } from "@/components/admin/TiparesteFactura";
 import { ETICHETE_STARE, SE_REIA } from "@/components/admin/FacturaSaga";
 import type { Factura, FacturaLinie } from "@/lib/types";
 
@@ -256,8 +257,9 @@ export default function FacturaPagina() {
           {legat && <div className="text-sm mt-1">{f.tip === "storno" ? "Stornează factura " : "Stornată de "}
             <Link href={`/admin/facturi/${legat.id}`} className="font-semibold text-acc hover:underline">{f.tip === "storno" ? "" : "storno "}{legat.serie} {legat.numar}</Link></div>}
         </div>
-        {(sePoateStorna || (poate && deProba)) && (
-          <div className="flex gap-2">
+        {(SE_TIPARESTE.includes(f.saga_status) || sePoateStorna || (poate && deProba)) && (
+          <div className="flex flex-wrap gap-2">
+            {SE_TIPARESTE.includes(f.saga_status) && <TiparesteFactura facturaId={f.id} className="rounded-xl border-2 border-line px-4 py-2 text-sm font-semibold hover:border-acc" />}
             {sePoateStorna && <button type="button" onClick={storneaza} disabled={lucru} className="rounded-xl border-2 border-red-200 text-red-600 px-4 py-2 text-sm font-semibold hover:bg-red-50">Stornează</button>}
             {poate && deProba && <button type="button" onClick={comutaAscunderea} disabled={lucru} className="rounded-xl border-2 border-line px-4 py-2 text-sm font-semibold hover:border-acc">{ascunsa ? "Arată din nou în listă" : "Ascunde din listă (probă)"}</button>}
           </div>

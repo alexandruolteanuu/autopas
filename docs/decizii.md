@@ -1281,3 +1281,10 @@ nicio documentație SAGA despre un import de ÎNCASĂRI (chitanțe / extras de b
   și pe fiecare rând din „Ultimele comenzi rapide” (`components/admin/EmiteFactura.tsx`). Același drum ca în pagina comenzii
   (`emiteSiAsteapta({ order_id })`), fără migrare. NU e automată: o factură trimisă în SAGA se corectează doar prin storno.
   Doar admin / contabil. Comanda rapidă e mereu pe persoană fizică: pentru o firmă nu se emite de aici.
+
+## Tipărirea facturii (21 decembrie 2026)
+- **„Tipărește”** (`components/admin/TiparesteFactura.tsx`, singurul loc cu foaia): în pagina facturii, cardul „Facturare” din
+  comandă, lista Facturi și Comandă rapidă (mesajul de după emitere + „Ultimele comenzi rapide”). PDF = „Salvează ca PDF”.
+- API-ul SAGA nu dă PDF: foaia e a noastră, făcută doar din copia de la emitere (`facturi`, `facturi_linii`), fără calcule.
+- Doar pentru „trimisă” / „confirmată”: până atunci factura se poate retrage, iar numărul trece la alta.
+- „TVA la încasare” apare după setarea din Integrări → Saga; dacă nu e aleasă, tipărirea se oprește cu motivul.

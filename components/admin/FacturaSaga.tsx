@@ -22,6 +22,7 @@ import Link from "next/link";
 import { sbBrowser } from "@/lib/supabase";
 import { lei } from "@/lib/format";
 import { emiteSiAsteapta, asteaptaFactura, textEmitere, type RaspunsEmitere } from "@/lib/saga-browser";
+import TiparesteFactura, { SE_TIPARESTE } from "@/components/admin/TiparesteFactura";
 import type { OrderFull, SagaStatus } from "@/lib/types";
 
 type Doc = { id: number; tip: string; storno_pentru: number | null; serie: string; numar: number; total: number; saga_status: SagaStatus; saga_eroare: string | null };
@@ -143,6 +144,8 @@ export default function FacturaSaga({ o, laSchimbare, salveazaManual }: {
                 <p className="text-xs text-red-700 mt-1">{d.saga_eroare}</p>}
               <div className="flex flex-wrap gap-2 mt-2">
                 <Link href={`/admin/facturi/${d.id}`} className="rounded-xl border-2 border-line px-3 py-1.5 text-xs font-semibold hover:border-acc">Deschide factura</Link>
+                {SE_TIPARESTE.includes(d.saga_status) &&
+                  <TiparesteFactura facturaId={d.id} className="rounded-xl border-2 border-line px-3 py-1.5 text-xs font-semibold hover:border-acc" />}
                 {SE_REIA.includes(d.saga_status) && poateFactura &&
                   <button type="button" disabled={lucru} onClick={() => emite({ factura_id: d.id })}
                     className="btn-acc !py-1.5 text-xs">{lucru ? "Se emite…" : "Emite factura"}</button>}

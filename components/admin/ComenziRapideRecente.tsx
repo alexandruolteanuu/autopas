@@ -8,6 +8,7 @@ import { lei } from "@/lib/format";
 import { SURSE_RAPIDE, numeSursa } from "@/lib/surse";
 import { arataEticheta } from "./awbBrowser";
 import StergeAwb from "./StergeAwb";
+import TiparesteFactura, { SE_TIPARESTE } from "@/components/admin/TiparesteFactura";
 import EmiteFactura from "./EmiteFactura";
 import { ETICHETE_STARE, SE_REIA } from "./FacturaSaga";
 import type { SagaStatus } from "@/lib/types";
@@ -63,6 +64,7 @@ export default function ComenziRapideRecente({ versiune, poateFactura, laFactura
     if (f) return (<>
       <Link href={`/admin/facturi/${f.id}`} className="font-semibold hover:text-acc whitespace-nowrap">{f.serie} {f.numar}</Link>
       {f.saga_status !== "confirmata" && <div className="text-[11px] text-mut">{ETICHETE_STARE[f.saga_status]}</div>}
+      {SE_TIPARESTE.includes(f.saga_status) && <div><TiparesteFactura facturaId={f.id} /></div>}
       {SE_REIA.includes(f.saga_status) && <div>{buton("Reia factura")}</div>}
     </>);
     if (r.factura_serie || (r.factura_status ?? "de_emis") !== "de_emis")
@@ -83,7 +85,7 @@ export default function ComenziRapideRecente({ versiune, poateFactura, laFactura
     <div className="card overflow-x-auto">
       <b className="block px-4 pt-3 font-disp font-semibold text-[13px]">Ultimele comenzi rapide</b>
       {msg && <p role="status" className={`px-4 pt-2 text-[13px] ${msg.bun ? "text-ok" : "text-red-600"}`}>{msg.text}
-        {msg.facturaId && <> <Link href={`/admin/facturi/${msg.facturaId}`} className="underline">Deschide factura</Link></>}</p>}
+        {msg.facturaId && <> <Link href={`/admin/facturi/${msg.facturaId}`} className="underline">Deschide factura</Link> · <TiparesteFactura facturaId={msg.facturaId} className="underline" /></>}</p>}
       <table className="tabel-carduri w-full text-sm mt-2">
         <thead><tr className="text-left text-mut text-xs border-b border-line">
           <th className="px-4 py-2">Comandă</th><th className="px-4 py-2">Client</th><th className="px-4 py-2">Sursa</th>

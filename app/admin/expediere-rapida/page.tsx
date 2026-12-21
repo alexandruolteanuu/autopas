@@ -20,6 +20,7 @@ import AlegeAdresa, { adresaText, type Adresa } from "@/components/AlegeAdresa";
 import SelectorPiese, { totalRanduri, type RandPiesa } from "@/components/admin/SelectorPiese";
 import CodPostal from "@/components/admin/CodPostal";
 import ComenziRapideRecente from "@/components/admin/ComenziRapideRecente";
+import TiparesteFactura from "@/components/admin/TiparesteFactura";
 import EmiteFactura from "@/components/admin/EmiteFactura";
 import { arataEticheta, cereAwb, cereServer } from "@/components/admin/awbBrowser";
 
@@ -203,7 +204,7 @@ export default function ExpediereRapida() {
       {msg && (
         <div className={`rounded-lg border-2 px-3 py-2.5 text-sm ${msg.bun ? "border-green-600/40 bg-green-50 text-green-800" : "border-red-600/40 bg-red-50 text-red-800"}`}>
           {msg.text}
-          {msg.facturaId && <> <Link href={`/admin/facturi/${msg.facturaId}`} className="underline font-semibold">Deschide factura</Link></>}
+          {msg.facturaId && <> <Link href={`/admin/facturi/${msg.facturaId}`} className="underline font-semibold">Deschide factura</Link> · <TiparesteFactura facturaId={msg.facturaId} className="underline font-semibold" /></>}
           {msg.comanda && poateFactura && (
             <div className="mt-2"><EmiteFactura key={msg.comanda.id} comandaId={msg.comanda.id} numar={msg.comanda.numar} text={`Emite factura pentru ${msg.comanda.numar}`}
               className="btn-acc !py-1.5 !px-4 text-sm"
