@@ -44,7 +44,9 @@ export function htmlFactura(f: Factura, linii: FacturaLinie[], tvaLaIncasare: bo
     .et{font-size:10px;text-transform:uppercase;color:#444}
     table{width:100%;border-collapse:collapse;margin-top:16px}th,td{border:1px solid #999;padding:5px 6px;vertical-align:top}
     th{font-size:10.5px;background:#eee}tr{break-inside:avoid}.c{text-align:center}.n{text-align:right;white-space:nowrap}
-    small{color:#333}.tot td{font-weight:bold}.plata{text-align:right;font-size:16px;margin-top:12px;font-weight:bold}.note{margin-top:12px}</style></head>
+    small{color:#333}.tot td{font-weight:bold}.plata{text-align:right;font-size:16px;margin-top:12px;font-weight:bold}.note{margin-top:12px}
+    /* Pe ecran: o foaie A4 pe fundal gri, nu întinsă pe toată fereastra. La tipărire contează doar @page. */
+    @media screen{html{background:#ddd}body{box-sizing:border-box;width:210mm;min-height:297mm;margin:20px auto;padding:12mm;background:#fff;box-shadow:0 2px 12px rgba(0,0,0,.25)}}</style></head>
     <body onload="window.print()">
     <div class="cap"><img src="/logo.png" alt="" width="600" height="276">
       <div class="doc"><h1>${f.tip === "storno" ? "FACTURĂ STORNO" : "FACTURĂ"}</h1>
