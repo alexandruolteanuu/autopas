@@ -42,8 +42,7 @@ export function htmlFactura(f: Factura, linii: FacturaLinie[], tvaLaIncasare: bo
 
   // Un exemplar al facturii. Rândul gol („.gol”) ține rubrica de produse înaltă, ca pe formular;
   // înălțimea lui o potrivește scriptul `aseaza`, după ce se vede cât loc rămâne.
-  const exemplar = (eticheta: string) => `<div class="ex"><div class="in">
-    <div class="et">${eticheta}</div>
+  const exemplar = () => `<div class="ex"><div class="in">
     <div class="cap">
       <div>Furnizor: <b>${h(fu.denumire)}</b>${rand("Reg. Com.: ", fu.reg_com)}${rand("CIF: ", fu.cui)}${rand("Adresa: ", adresa(fu))}${rand("IBAN: ", fu.iban)}${rand("Banca: ", fu.banca)}${rand("Capital social: ", fu.capital)}${rand("Tel.: ", fu.telefon)}${rand("E-mail: ", fu.email)}</div>
       <div class="mij"><img src="/logo.png" alt="" width="600" height="276"><h1>FACTURA${f.tip === "storno" ? " STORNO" : ""}</h1>
@@ -68,7 +67,6 @@ export function htmlFactura(f: Factura, linii: FacturaLinie[], tvaLaIncasare: bo
     <style>@page{size:A4;margin:8mm}*{box-sizing:border-box}
     body{font-family:Arial,sans-serif;font-size:9.5px;line-height:1.3;color:#000;margin:0}
     .ex{height:140mm;overflow:hidden}.ex+.ex{border-top:1px dashed #000;padding-top:4mm}.ex:first-child{padding-bottom:4mm}
-    .et{font-size:8.5px;text-align:right;margin-bottom:1mm}
     .cap{display:grid;grid-template-columns:1fr 150px 1fr;gap:10px;align-items:start}.cap>div{overflow-wrap:anywhere}
     .mij{text-align:center}.mij img{height:34px;width:auto}h1{font-size:16px;letter-spacing:1px;margin:2px 0 3px}
     .nr{border:1px solid #000;padding:3px 6px;text-align:left}
@@ -87,7 +85,7 @@ export function htmlFactura(f: Factura, linii: FacturaLinie[], tvaLaIncasare: bo
       else for(var i=0;i<g.length;i++)g[i].style.height=loc+"px";
       window.print();
     }</script></head>
-    <body onload="aseaza()">${exemplar("Exemplarul 1 — client")}${exemplar("Exemplarul 2 — contabilitate")}</body></html>`;
+    <body onload="aseaza()">${exemplar()}${exemplar()}</body></html>`;
 }
 
 /** Deschide foaia de tipărit. Întoarce motivul dacă nu s-a putut, altfel null. */
