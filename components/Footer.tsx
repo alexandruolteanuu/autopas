@@ -4,6 +4,7 @@ import { FIRMA_IMPLICITA } from "@/lib/settings";
 import { CONFIG, PROGRAM, ADRESA, telLink } from "@/lib/config";
 import HartiLinks from "./HartiLinks";
 import Logo from "./Logo";
+import PlatformeLinks from "./PlatformeLinks";
 import { IconTelefon, IconPin } from "./Icoane";
 // Footer complet — modelul cerut de client: toate paginile legale + bannere ANPC/SOL vizibile.
 export default function Footer({ firma = FIRMA_IMPLICITA, marciTop = [] }:
@@ -74,9 +75,14 @@ export default function Footer({ firma = FIRMA_IMPLICITA, marciTop = [] }:
           RÂND PROPRIU, nu coloană (24 august 2026): la 1024px cele patru coloane ale
           grilei au 216px fiecare, iar blocul are nevoie de 274px (250 + p-3). Înghesuit
           acolo, ieșea din ecran și dădea scroll orizontal — 1052px pe un ecran de 1024.
-          Sub coloane are toată lățimea și încape la orice dimensiune. */}
-      <div className="mx-auto w-full max-w-7xl px-4 sm:px-6 lg:px-8 pb-10">
-        <div className="inline-flex flex-wrap gap-2 justify-center sm:justify-start
+          Sub coloane are toată lățimea și încape la orice dimensiune.
+
+          Pe același rând, magazinele noastre de pe alte platforme: unul lângă altul
+          abia de la `xl` (împreună cer ~1.030px), sub asta unul sub altul. */}
+      <div className="mx-auto w-full max-w-7xl px-4 sm:px-6 lg:px-8 pb-10
+                      flex flex-col gap-6 xl:flex-row xl:items-end xl:justify-between">
+        <PlatformeLinks />
+        <div className="self-start xl:self-auto inline-flex flex-wrap gap-2 justify-center sm:justify-start
                         bg-imagineBg/10 border border-white/10 rounded-[var(--r-mediu)] p-3">
           <a href="https://anpc.ro/ce-este-sal/" target="_blank" rel="noopener noreferrer"
             className="block w-[250px] max-w-full">

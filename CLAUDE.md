@@ -53,7 +53,8 @@ Nu face push dacă `npm run build` nu trece cu „Compiled successfully".
 - **Secretele** (chei API, parole curieri) stau în variabilele Vercel sau în tabela `settings`
   (protejate de RLS), niciodată în cod. Rândul `settings.integrari` NU e citibil public.
 - **Nu reproduce logo-uri de mărci** (Audi, BMW, Facebook…) — doar text.
-  Bannerele ANPC/SOL sunt fișiere oficiale în `public/`, nu redesenate.
+  Bannerele ANPC/SOL sunt fișiere oficiale în `public/`, nu redesenate. Excepție cerută de proprietar (22 dec. 2026):
+  logourile OLX / PieseAuto.ro / dez.ro din subsol (`public/platforme/`, legăturile în `PLATFORME`, `lib/config.ts`).
 - **Admin → Integrări: salvarea unui card atinge DOAR acel card** (`salveaza` recitește rândul din bază
   chiar înainte de scriere și pune peste el doar câmpurile cardului apăsat).
 

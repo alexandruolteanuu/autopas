@@ -93,3 +93,13 @@ export const HARTI = {
   waze: "https://www.waze.com/ul?ll=46.9418304%2C26.3101874&navigate=yes",
   gmaps: "https://www.google.com/maps/place/Autopas+Dezmembrari/@46.9418956,26.3102788,20.25z/data=!4m14!1m7!3m6!1s0x47355770d6f42f6d:0x5e2f863406a67bc0!2sAutopas+Dezmembrari!8m2!3d46.9418304!4d26.3101874!16s%2Fg%2F11jclwjc3z!3m5!1s0x47355770d6f42f6d:0x5e2f863406a67bc0!8m2!3d46.9418304!4d26.3101874!16s%2Fg%2F11jclwjc3z",
 };
+
+// ============================================================
+// MAGAZINELE NOASTRE DE PE ALTE PLATFORME — pagina firmei pe fiecare site.
+// Se afișează în subsol (components/PlatformeLinks.tsx).
+// ============================================================
+export const PLATFORME = [
+  { nume: "OLX", href: "https://autopas.olx.ro/home/", logo: "/platforme/olx.png" },
+  { nume: "PieseAuto.ro", href: "https://www.pieseauto.ro/piese-auto/?utilizator=pieseneamt", logo: "/platforme/pieseauto-ro.svg" },
+  { nume: "dez.ro", href: "https://dez.ro/parc-pieseautopas/", logo: "/platforme/dez-ro.svg" },
+];

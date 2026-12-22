@@ -1294,3 +1294,11 @@ nicio documentație SAGA despre un import de ÎNCASĂRI (chitanțe / extras de b
   contabilitate (fără nicio mențiune scrisă pe foaie, la cererea proprietarului), despărțite de o linie punctată pe unde se rupe foaia. Fiecare jumătate are înălțime fixă (140 mm, margini 8 mm);
   scriptul `aseaza` din foaie dă rubricii de produse exact locul rămas. Încap ~4–6 linii; dacă factura are mai multe, NU se taie
   nimic: foaia trece pe „lung” (câte un exemplar pe pagină, 2 pagini).
+
+## Magazinele de pe alte platforme, în subsol (22 decembrie 2026)
+- Cerut de proprietar: butoane-logo către paginile firmei de pe OLX, PieseAuto.ro și dez.ro. E o excepție de la
+  regula „fără logo-uri de mărci": sunt paginile noastre de vânzător, iar logourile duc direct la ele.
+- Fișierele nu sunt redesenate: PieseAuto.ro = SVG-ul din antetul site-ului lor; dez.ro = `logo.svg` al lor, luat din
+  copia de pe web.archive.org (site-ul cere verificare de browser); OLX = Wikimedia Commons, doar micșorat.
+- Stau pe plăcuțe deschise egale, fiindcă au părți închise la culoare, invizibile pe subsolul negru.
+- Loc: rândul cu ANPC (stânga magazinele, dreapta ANPC, de la 1280px); mai jos de atât, unul sub altul.
