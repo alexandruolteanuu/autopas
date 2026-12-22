@@ -1290,3 +1290,7 @@ nicio documentație SAGA despre un import de ÎNCASĂRI (chitanțe / extras de b
 - „TVA la încasare” apare după setarea din Integrări → Saga; dacă nu e aleasă, tipărirea se oprește cu motivul.
 - Aspectul urmează formularul clasic de factură din programele românești (furnizor / cumpărător, coloane numerotate, expediția și totalurile
   jos). NU e copiat după un PDF din SAGA: în proiect nu există unul. Jos, pe fiecare: art. 319 alin. (29) din Legea 227/2015.
+- **Două exemplare pe o foaie A4** (22 decembrie 2026, cerut de proprietar): sus „Exemplarul 1 — client”, jos „Exemplarul 2 —
+  contabilitate”, despărțite de o linie punctată pe unde se rupe foaia. Fiecare jumătate are înălțime fixă (140 mm, margini 8 mm);
+  scriptul `aseaza` din foaie dă rubricii de produse exact locul rămas. Încap ~4–6 linii; dacă factura are mai multe, NU se taie
+  nimic: foaia trece pe „lung” (câte un exemplar pe pagină, 2 pagini).

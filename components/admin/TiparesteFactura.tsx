@@ -38,38 +38,56 @@ export function htmlFactura(f: Factura, linii: FacturaLinie[], tvaLaIncasare: bo
       <td>${h(l.descriere)}${l.denumire_site && l.denumire_site !== l.descriere ? `<br><small>${h(l.denumire_site)}</small>` : ""}</td>
       <td class="c">${h(l.um)}</td><td class="n">${cant(l.cantitate)}</td><td class="n">${bani(l.pret_fara_tva, 4)}</td>
       <td class="n">${bani(l.valoare)}</td><td class="c">${cant(l.cota_tva)}%</td><td class="n">${bani(l.tva)}</td></tr>`).join("");
-  // Rubrica de produse rămâne înaltă și la o factură scurtă, ca pe formular; la multe linii dispare spațiul.
-  const gol = Math.max(0, 95 - linii.length * 11);
   const mentiuni = [tvaLaIncasare ? "<b>TVA la încasare</b>" : "", f.mentiune_plata ? `Plata: ${h(f.mentiune_plata)}` : "", h(f.observatii)].filter(Boolean).join("<br>");
 
-  return `<!DOCTYPE html><html lang="ro"><head><meta charset="utf-8"><title>${h(titlu)}</title>
-    <style>@page{size:A4;margin:12mm}body{font-family:Arial,sans-serif;font-size:11.5px;line-height:1.4;color:#000;margin:0}
-    .cap{display:grid;grid-template-columns:1fr 190px 1fr;gap:14px;align-items:start}.cap>div{overflow-wrap:anywhere}
-    .mij{text-align:center}.mij img{height:52px;width:auto}h1{font-size:22px;letter-spacing:1px;margin:6px 0}
-    .nr{border:1px solid #000;padding:6px 8px;text-align:left}
-    table{width:100%;border-collapse:collapse}th,td{border:1px solid #000;padding:4px 6px;vertical-align:top}
-    .lin{margin-top:14px}.lin th{font-size:10.5px;vertical-align:middle}.lin .ord th{font-weight:normal;font-size:9px;padding:1px}
-    .lin tbody td{border-top:0;border-bottom:0}.lin tr,.jos{break-inside:avoid}.c{text-align:center}.n{text-align:right;white-space:nowrap}
-    small{color:#222}.jos td{padding:6px 8px}.jos .sus{border-top:1px solid #000}.mare{font-size:14px;font-weight:bold}
-    .lege{font-size:10px;text-align:center;margin-top:8px}
-    /* Pe ecran: o foaie A4 pe fundal gri, nu întinsă pe toată fereastra. La tipărire contează doar @page. */
-    @media screen{html{background:#ddd}body{box-sizing:border-box;width:210mm;min-height:297mm;margin:20px auto;padding:12mm;background:#fff;box-shadow:0 2px 12px rgba(0,0,0,.25)}}</style></head>
-    <body onload="window.print()">
+  // Un exemplar al facturii. Rândul gol („.gol”) ține rubrica de produse înaltă, ca pe formular;
+  // înălțimea lui o potrivește scriptul `aseaza`, după ce se vede cât loc rămâne.
+  const exemplar = (eticheta: string) => `<div class="ex"><div class="in">
+    <div class="et">${eticheta}</div>
     <div class="cap">
       <div>Furnizor: <b>${h(fu.denumire)}</b>${rand("Reg. Com.: ", fu.reg_com)}${rand("CIF: ", fu.cui)}${rand("Adresa: ", adresa(fu))}${rand("IBAN: ", fu.iban)}${rand("Banca: ", fu.banca)}${rand("Capital social: ", fu.capital)}${rand("Tel.: ", fu.telefon)}${rand("E-mail: ", fu.email)}</div>
-      <div class="mij"><img src="/logo.png" alt="" width="600" height="276"><h1>FACTURA${f.tip === "storno" ? "<br>STORNO" : ""}</h1>
+      <div class="mij"><img src="/logo.png" alt="" width="600" height="276"><h1>FACTURA${f.tip === "storno" ? " STORNO" : ""}</h1>
         <div class="nr">Seria <b>${h(f.serie)}</b> nr. <b>${h(f.numar)}</b><br>Data: <b>${dataRo(f.data)}</b>${f.scadenta ? `<br>Scadența: <b>${dataRo(f.scadenta)}</b>` : ""}</div></div>
       <div>Cumpărător: <b>${h(eFirma ? c.firma || c.nume : c.nume)}</b>${eFirma ? rand("Reg. Com.: ", c.nr_reg_com) + rand("CIF: ", c.cui) : ""}${rand("Adresa: ", adresa(c))}${eFirma && c.firma ? rand("Persoană de contact: ", c.nume) : ""}${rand("Tel.: ", c.telefon)}</div></div>
     <table class="lin"><thead><tr><th>Nr.<br>crt.</th><th style="width:38%">Denumirea produselor sau a serviciilor</th><th>U.M.</th><th>Cantitatea</th>
       <th>Preț unitar<br>(fără TVA)<br>- lei -</th><th>Valoarea<br>- lei -</th><th>Cota<br>TVA</th><th>Valoarea<br>TVA<br>- lei -</th></tr>
       <tr class="ord"><th>0</th><th>1</th><th>2</th><th>3</th><th>4</th><th>5 (3 x 4)</th><th>6</th><th>7</th></tr></thead>
-    <tbody>${randuri}${gol ? `<tr style="height:${gol}mm">${"<td></td>".repeat(8)}</tr>` : ""}</tbody></table>
+    <tbody>${randuri}<tr class="gol">${"<td></td>".repeat(8)}</tr></tbody></table>
     <table class="jos"><tr><td class="sus" rowspan="2" style="width:42%"><b>Date privind expediția</b><br>Numele delegatului: ....................................<br>Act de identitate: .........................................<br>Mijloc de transport: .....................................<br>Data și ora: ..................................................<br>Semnătura: .................................................</td>
         <td class="sus">Total</td><td class="sus n"><b>${bani(f.total_fara_tva)}</b></td><td class="sus n"><b>${bani(f.total_tva)}</b></td></tr>
-      <tr><td style="height:60px">Semnătura de primire</td><td colspan="2" class="n">Total de plată<br>(cu TVA)<br><span class="mare">${bani(f.total)} lei</span></td></tr>
+      <tr><td style="height:12mm">Semnătura de primire</td><td colspan="2" class="n">Total de plată (cu TVA)<br><span class="mare">${bani(f.total)} lei</span></td></tr>
       ${mentiuni ? `<tr><td colspan="4">${mentiuni}</td></tr>` : ""}</table>
     <div class="lege">${LEGE}</div>
-    </body></html>`;
+    </div></div>`;
+
+  // DOUĂ EXEMPLARE PE O FOAIE A4 (22 decembrie 2026): sus pentru client, jos pentru contabilitate;
+  // foaia se rupe pe linia punctată din mijloc. Fiecare jumătate are înălțime fixă (`.ex`).
+  // `aseaza` (la încărcare, după logo): rândul gol primește exact locul rămas; dacă factura are prea
+  // multe linii ca să încapă pe o jumătate, se trece pe „lung”: câte un exemplar pe pagină, nimic tăiat.
+  return `<!DOCTYPE html><html lang="ro"><head><meta charset="utf-8"><title>${h(titlu)}</title>
+    <style>@page{size:A4;margin:8mm}*{box-sizing:border-box}
+    body{font-family:Arial,sans-serif;font-size:9.5px;line-height:1.3;color:#000;margin:0}
+    .ex{height:140mm;overflow:hidden}.ex+.ex{border-top:1px dashed #000;padding-top:4mm}.ex:first-child{padding-bottom:4mm}
+    .et{font-size:8.5px;text-align:right;margin-bottom:1mm}
+    .cap{display:grid;grid-template-columns:1fr 150px 1fr;gap:10px;align-items:start}.cap>div{overflow-wrap:anywhere}
+    .mij{text-align:center}.mij img{height:34px;width:auto}h1{font-size:16px;letter-spacing:1px;margin:2px 0 3px}
+    .nr{border:1px solid #000;padding:3px 6px;text-align:left}
+    table{width:100%;border-collapse:collapse}th,td{border:1px solid #000;padding:2px 5px;vertical-align:top}
+    .lin{margin-top:6px}.lin th{font-size:8.5px;vertical-align:middle}.lin .ord th{font-weight:normal;font-size:7.5px;padding:0}
+    .lin tbody td{border-top:0;border-bottom:0}.lin tr,.jos{break-inside:avoid}.c{text-align:center}.n{text-align:right;white-space:nowrap}
+    small{color:#222}.jos td{padding:3px 6px}.jos .sus{border-top:1px solid #000}.mare{font-size:12.5px;font-weight:bold}
+    .lege{font-size:8px;text-align:center;margin-top:3px}
+    body.lung .ex{height:auto;overflow:visible}body.lung .ex+.ex{break-before:page;border-top:0;padding-top:0}
+    /* Pe ecran: o foaie A4 pe fundal gri, cu aceeași lățime utilă ca la tipărire (textul se rupe la fel). */
+    @media screen{html{background:#ddd}body{width:210mm;min-height:297mm;margin:20px auto;padding:8mm;background:#fff;box-shadow:0 2px 12px rgba(0,0,0,.25)}}</style>
+    <script>function aseaza(){
+      var ex=document.querySelectorAll(".ex"),g=document.querySelectorAll(".gol");
+      var loc=ex[0].clientHeight-ex[0].querySelector(".in").offsetHeight-parseFloat(getComputedStyle(ex[0]).paddingBottom)-4;
+      if(loc<0)document.body.classList.add("lung");
+      else for(var i=0;i<g.length;i++)g[i].style.height=loc+"px";
+      window.print();
+    }</script></head>
+    <body onload="aseaza()">${exemplar("Exemplarul 1 — client")}${exemplar("Exemplarul 2 — contabilitate")}</body></html>`;
 }
 
 /** Deschide foaia de tipărit. Întoarce motivul dacă nu s-a putut, altfel null. */
